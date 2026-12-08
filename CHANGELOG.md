@@ -11,8 +11,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
-### Planificado — Hito 1 (Lanzamiento a Producción: Fases 1 a 4)
-- **Fase 1 — Base, SQL y Design System:** Activar `output: 'server'` en `astro.config.mjs`, añadir `.env.example` y `storage/` en `.gitignore`, crear `database/schema.sql` (14 tablas), `src/server/db.ts`, estilos **Opción 1: Cian Pizarra** y los 3 layouts base.
+### Añadido — Fase 1 (Base, SQL y Design System)
+- **Configuración SSR y entorno:** `output: 'server'` en `astro.config.mjs`, `.env.example` documentado, `mysql2`, `vitest`, `@astrojs/check` y TypeScript `6.0.x`, e indentación normalizada a Tabs (`\t`).
+- **Persistencia MySQL (`src/server/db.ts` y `src/server/repositories/settings.repo.ts`):** Pool `mysql2/promise`, `query`/`execute` parametrizados, `withTransaction` con `ROLLBACK` garantizado, `withAdvisoryLock` con `GET_LOCK`/`RELEASE_LOCK` en conexión dedicada y lectura resiliente de `site_settings`.
+- **Design System Cian Pizarra (Zero-JS / WCAG AA-AAA):** `src/styles/tokens.css`, `base.css`, `components.css` y `admin.css` con `.title-3d` exclusivo en `<h1>`, `<details>/<summary>` (`Menú ☰`) y tablas admin responsivas en tarjetas móviles.
+- **Layouts base y verificación:** `PublicLayout.astro`, `MinimalCardLayout.astro`, `AdminLayout.astro`, portada inicial en `src/pages/index.astro` y suite automatizada `tests/phase1.foundation.test.ts`.
+
+### Planificado — Hito 1 (Lanzamiento a Producción: Fases 2 a 4)
 - **Fase 2 — Sitio Público Zero-JS:** Implementar `/`, `/proyectos`, `/proyectos/[slug]` (`301`, `?preview=1`, Lightbox `popover="auto"`), `/sobre-mi`, `/cotizar`, `/404` y `/500` con seeds ficticios limpios.
 - **Fase 3 — Contacto On-Site, Media y `/go/*`:** Implementar `POST /api/contacto` (anti-spam + PRG `303` + alerta webhook `<= 3000 ms`), `/media/[...path]` y `/go/cv`, `/go/contacto`, `/go/tarjeta`, `/go/[slug]`.
 - **Fase 4 — Seguridad y Panel `/admin/*`:** CLI `create-admin.mjs`, middleware OWASP, sesiones HMAC-SHA256, CSRF + `Origin`/`Host`, `login_attempts` y panel administrativo completo con galería WebP.

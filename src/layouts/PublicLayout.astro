@@ -1,0 +1,135 @@
+---
+import '../styles/tokens.css';
+import '../styles/base.css';
+import '../styles/components.css';
+import { getSiteSettingsSafe, type SiteSettings } from '../server/repositories/settings.repo';
+
+interface Props {
+	title: string;
+	description?: string;
+	ogImage?: string;
+	canonicalPath?: string;
+	noindex?: boolean;
+	currentPath?: string;
+	settings?: SiteSettings;
+}
+
+const {
+	title,
+	description = 'Portafolio profesional de Vicente Ferrer: desarrollo web, software a medida y sistemas claros y confiables.',
+	ogImage,
+	canonicalPath,
+	noindex = false,
+	currentPath = Astro.url.pathname,
+	settings: providedSettings,
+} = Astro.props;
+
+const settings = providedSettings ?? (await getSiteSettingsSafe());
+const siteBaseUrl = (process.env.SITE_URL || Astro.url.origin).replace(/\/+$/, '');
+const resolvedPath = canonicalPath ?? Astro.url.pathname;
+const canonicalUrl = `${siteBaseUrl}${resolvedPath.startsWith('/') ? resolvedPath : `/${resolvedPath}`}`;
+const resolvedOgImage = ogImage
+	? ogImage.startsWith('http')
+		? ogImage
+		: `${siteBaseUrl}${ogImage.startsWith('/') ? ogImage : `/${ogImage}`}`
+	: undefined;
+const currentYear = new Date().getFullYear();
+
+const navItems = [
+	{ label: 'Proyectos', href: '/#proyectos', match: '/proyectos' },
+	{ label: 'Servicios', href: '/#servicios', match: '' },
+	{ label: 'Sobre mí', href: '/sobre-mi', match: '/sobre-mi' },
+	{ label: 'Contacto', href: '#contacto', match: '' },
+];
+---
+
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<link rel="canonical" href={canonicalUrl} />
+		{noindex && <meta name="robots" content="noindex, nofollow" />}
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:type" content="website" />
+		<meta property="og:url" content={canonicalUrl} />
+		<meta property="og:locale" content="es_CL" />
+		{resolvedOgImage && <meta property="og:image" content={resolvedOgImage} />}
+	</head>
+	<body>
+		<a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+
+		<header class="site-header">
+			<div class="container site-header-inner">
+				<a class="brand-link" href="/">VICENTE FERRER // SOFTWARE</a>
+
+				<nav class="site-nav" aria-label="Navegación principal">
+					{navItems.map((item) => (
+						<a
+							class="nav-link"
+							href={item.href}
+							aria-current={item.match && currentPath.startsWith(item.match) ? 'page' : undefined}
+						>
+							{item.label}
+						</a>
+					))}
+					<a class="btn btn-primary" href="/cotizar">Cotizar proyecto</a>
+				</nav>
+
+				<details class="mobile-nav">
+					<summary class="mobile-nav-toggle">Menú ☰</summary>
+					<nav class="mobile-nav-panel" aria-label="Navegación móvil">
+						{navItems.map((item) => (
+							<a
+								class="nav-link"
+								href={item.href}
+								aria-current={item.match && currentPath.startsWith(item.match) ? 'page' : undefined}
+							>
+								{item.label}
+							</a>
+						))}
+						<a class="btn btn-primary" href="/cotizar">Cotizar proyecto</a>
+					</nav>
+				</details>
+			</div>
+		</header>
+
+		<main id="contenido-principal">
+			<slot />
+		</main>
+
+		<footer class="site-footer">
+			<div class="container site-footer-grid">
+				<div>
+					<p class="brand-link">{settings.contactName}</p>
+					<p>{settings.contactTitle}</p>
+					<p>{settings.contactLocation}</p>
+				</div>
+
+				<div>
+					<h2>Navegación</h2>
+					<ul class="footer-links">
+						<li><a href="/proyectos">Catálogo de proyectos</a></li>
+						<li><a href="/sobre-mi">Sobre mí y metodología</a></li>
+						<li><a href="/cotizar">Cotizar proyecto</a></li>
+						<li><a href="/go/cv">Ver currículum (PDF)</a></li>
+					</ul>
+				</div>
+
+				<div>
+					<h2>Contacto directo</h2>
+					<ul class="footer-links">
+						<li><a href="/go/tarjeta">Tarjeta digital de contacto</a></li>
+						<li><a href="/go/contacto">Guardar contacto (.vcf)</a></li>
+					</ul>
+					<p class="form-hint">© {currentYear} {settings.contactName}. Todos los derechos reservados.</p>
+				</div>
+			</div>
+		</footer>
+	</body>
+</html>

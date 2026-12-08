@@ -33,7 +33,7 @@ flowchart LR
 | Hito | Fase | Alcance Principal | Criterio de Salida |
 | :--- | :--- | :--- | :--- |
 | **Base** | **Día 1** | Análisis del plan, reglas de diseño/dominio y documentación oficial (`README`, `AGENTS`, `ARCHITECTURE`, `CHANGELOG`, `docs/`). | ✅ Completado |
-| **Hito 1** | **Fase 1** | `output: 'server'` en `astro.config.mjs`, `.env.example`, `storage/` en `.gitignore`, `database/schema.sql` (14 tablas), `src/server/db.ts`, Design System CSS y 3 layouts base. | BD `portafolio` migrada; `pnpm astro check` y `pnpm build` en verde. |
+| **Hito 1** | **Fase 1** | `output: 'server'` en `astro.config.mjs`, `.env.example`, `storage/` en `.gitignore`, `database/schema.sql` (14 tablas), `src/server/db.ts`, Design System CSS y 3 layouts base. | ✅ Completado |
 | **Hito 1** | **Fase 2** | Sitio público Zero-JS (`/`, `/proyectos`, `/proyectos/[slug]` con `301` y Lightbox `popover`, `/sobre-mi`, `/cotizar`, `/404`, `/500`) + `dev-seed.mjs` con datos ficticios limpios. | Todas las vistas operativas con JS desactivado y paleta Cian Pizarra. |
 | **Hito 1** | **Fase 3** | `POST /api/contacto` (anti-spam + PRG `303` + webhook opcional), `/media/[...path]` (anti *path traversal*) y módulo `/go/*` (`/go/cv`, `/go/contacto`, `/go/tarjeta`, `/go/[slug]`). | Cabeceras HTTP y pruebas adversariales de contacto/media en verde. |
 | **Hito 1** | **Fase 4** | CLI `create-admin.mjs`, middleware OWASP, auth HMAC-SHA256 + `login_attempts` + CSRF, `/admin`, `/admin/consultas`, `/admin/configuracion` (CV PDF + `short_links`), `/admin/tecnologias` y CRUD `/admin/proyectos` con WebP. | Panel completo, tablas responsivas en móvil y suite adversarial en verde. |
@@ -65,8 +65,8 @@ Resoluciones definitivas ante contradicciones entre mockups visuales, especifica
 
 Checklist de ajustes base identificados durante la inspección inicial (a aplicar al comenzar **Fase 1**):
 
-- [ ] Declarar `output: 'server'` en `astro.config.mjs` (actualmente solo tiene `adapter: node({ mode: 'standalone' })`, y Astro 7 usa modo estático por defecto si `output` no se especifica).
+- [x] Declarar `output: 'server'` en `astro.config.mjs` (actualmente solo tiene `adapter: node({ mode: 'standalone' })`, y Astro 7 usa modo estático por defecto si `output` no se especifica).
 - [x] Agregar `storage/`, `secrets/`, `*.pem` y `*.key` a `.gitignore`.
 - [x] Consolidar `database/schema.sql` con las 14 tablas definitivas (v2 + `login_attempts` v2.1).
-- [ ] Normalizar la indentación de `astro.config.mjs` y `tsconfig.json` a Tabs (`\t`).
-- [ ] Crear `.env.example` documentando las variables de conexión a MySQL (`portafolio`), seguridad, storage, webhook opcional y GitHub App.
+- [x] Normalizar la indentación de `astro.config.mjs` y `tsconfig.json` a Tabs (`\t`).
+- [x] Crear `.env.example` documentando las variables de conexión a MySQL (`portafolio`), seguridad, storage, webhook opcional y GitHub App.

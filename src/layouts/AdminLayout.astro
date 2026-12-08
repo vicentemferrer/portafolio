@@ -1,0 +1,156 @@
+---
+import '../styles/tokens.css';
+import '../styles/base.css';
+import '../styles/components.css';
+import '../styles/admin.css';
+
+export type AdminSection =
+	| 'dashboard'
+	| 'proyectos'
+	| 'consultas'
+	| 'github'
+	| 'tecnologias'
+	| 'configuracion';
+
+interface Props {
+	title: string;
+	activeSection: AdminSection;
+	newInquiriesCount?: number;
+	statusMessage?: string | null;
+	errorMessage?: string | null;
+	csrfToken?: string;
+	adminEmail?: string;
+}
+
+const {
+	title,
+	activeSection,
+	newInquiriesCount = 0,
+	statusMessage = null,
+	errorMessage = null,
+	csrfToken = '',
+	adminEmail = 'Administrador',
+} = Astro.props;
+
+const sections: ReadonlyArray<{
+	key: AdminSection;
+	label: string;
+	href: string;
+	badge?: number;
+}> = [
+	{ key: 'dashboard', label: 'Resumen', href: '/admin' },
+	{ key: 'proyectos', label: 'Proyectos', href: '/admin/proyectos' },
+	{
+		key: 'consultas',
+		label: 'Consultas',
+		href: '/admin/consultas',
+		badge: newInquiriesCount > 0 ? newInquiriesCount : undefined,
+	},
+	{ key: 'github', label: 'GitHub', href: '/admin/github' },
+	{ key: 'tecnologias', label: 'Tecnologías', href: '/admin/tecnologias' },
+	{ key: 'configuracion', label: 'Configuración', href: '/admin/configuracion' },
+];
+---
+
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{title} — Administración</title>
+		<meta name="robots" content="noindex, nofollow" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+	</head>
+	<body>
+		<a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+
+		<header class="admin-mobile-bar">
+			<div class="admin-mobile-bar-inner">
+				<a class="admin-brand-title" href="/admin">PANEL // PORTAFOLIO</a>
+
+				<details class="admin-mobile-nav">
+					<summary class="mobile-nav-toggle">Menú ☰</summary>
+					<nav class="admin-mobile-panel" aria-label="Navegación administrativa móvil">
+						<ul class="admin-nav-list">
+							{sections.map((section) => (
+								<li>
+									<a
+										class="admin-nav-link"
+										href={section.href}
+										aria-current={activeSection === section.key ? 'page' : undefined}
+									>
+										<span>{section.label}</span>
+										{section.badge !== undefined && (
+											<span class="admin-badge" aria-label={`${section.badge} consultas nuevas`}>
+												{section.badge}
+											</span>
+										)}
+									</a>
+								</li>
+							))}
+						</ul>
+
+						<div class="admin-sidebar-footer">
+							<a class="btn btn-secondary" href="/">Ver sitio público</a>
+							<form method="POST" action="/admin/logout">
+								<input type="hidden" name="csrf_token" value={csrfToken} />
+								<button class="btn btn-ghost" type="submit">Cerrar sesión</button>
+							</form>
+						</div>
+					</nav>
+				</details>
+			</div>
+		</header>
+
+		<div class="admin-shell">
+			<aside class="admin-sidebar">
+				<div class="admin-brand">
+					<a class="admin-brand-title" href="/admin">PANEL // PORTAFOLIO</a>
+					<span class="admin-brand-sub">{adminEmail}</span>
+				</div>
+
+				<nav aria-label="Navegación administrativa">
+					<ul class="admin-nav-list">
+						{sections.map((section) => (
+							<li>
+								<a
+									class="admin-nav-link"
+									href={section.href}
+									aria-current={activeSection === section.key ? 'page' : undefined}
+								>
+									<span>{section.label}</span>
+									{section.badge !== undefined && (
+										<span class="admin-badge" aria-label={`${section.badge} consultas nuevas`}>
+											{section.badge}
+										</span>
+									)}
+								</a>
+							</li>
+						))}
+					</ul>
+				</nav>
+
+				<div class="admin-sidebar-footer">
+					<a class="btn btn-secondary" href="/">Ver sitio público</a>
+					<form method="POST" action="/admin/logout">
+						<input type="hidden" name="csrf_token" value={csrfToken} />
+						<button class="btn btn-ghost" type="submit">Cerrar sesión</button>
+					</form>
+				</div>
+			</aside>
+
+			<main id="contenido-principal" class="admin-main">
+				<div class="admin-content">
+					{statusMessage && (
+						<p class="alert alert-status" role="status">{statusMessage}</p>
+					)}
+					{errorMessage && (
+						<p class="alert alert-error" role="alert">{errorMessage}</p>
+					)}
+					<slot />
+				</div>
+			</main>
+		</div>
+	</body>
+</html>
