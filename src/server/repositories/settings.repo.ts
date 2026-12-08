@@ -81,3 +81,16 @@ export async function getSiteSettingsSafe(poolOverride?: DbPoolLike): Promise<Si
 		return { ...DEFAULT_SITE_SETTINGS };
 	}
 }
+
+// Construye un enlace seguro https://wa.me/... usando solo dígitos configurados.
+export function buildWhatsAppUrl(rawPhone: string, prefilledText?: string): string | null {
+	const digits = rawPhone.replace(/\D+/g, '');
+	if (digits.length < 8) {
+		return null;
+	}
+	const base = `https://wa.me/${digits}`;
+	if (!prefilledText) {
+		return base;
+	}
+	return `${base}?text=${encodeURIComponent(prefilledText)}`;
+}

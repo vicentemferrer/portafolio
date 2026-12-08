@@ -1,0 +1,215 @@
+---
+import { Mail, MessageCircle, Phone, Send } from '@lucide/astro';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
+
+const settings = await getSiteSettingsSafe();
+const whatsappUrl = buildWhatsAppUrl(
+	settings.contactWhatsapp,
+	'Hola Vicente, quiero cotizar un proyecto de software.',
+);
+
+const sent = Astro.url.searchParams.get('enviado') === '1';
+const errorCode = Astro.url.searchParams.get('error');
+const startedAt = String(Date.now());
+
+const projectTypeOptions = [
+	'Sistema de Gestión / Inventario',
+	'Sitio Web / Catálogo',
+	'Automatización / Reportes',
+	'No estoy seguro / Asesoría',
+];
+
+const faqs = [
+	{
+		q: '¿Cuánto cuesta un proyecto?',
+		a: 'Depende del alcance real. Tras conversar unos minutos sobre lo que necesitas, te envío una propuesta cerrada con opciones y sin compromisos.',
+	},
+	{
+		q: '¿Incluyes capacitación para mi equipo?',
+		a: 'Sí. Cada sistema se entrega con acompañamiento práctico y guías claras para que cualquier persona del equipo pueda operarlo con tranquilidad.',
+	},
+	{
+		q: '¿Cómo trabajamos durante el desarrollo?',
+		a: 'Avanzamos en etapas cortas con entregas visibles para que puedas probar y aprobar cada módulo antes de la puesta en marcha final.',
+	},
+	{
+		q: '¿Puedo empezar con algo pequeño e ir creciendo?',
+		a: 'Sí, priorizamos una primera versión funcional que resuelva lo urgente y dejamos la base ordenada para sumar mejoras después.',
+	},
+];
+---
+
+<PublicLayout
+	title="Cotizar Proyecto — Vicente Ferrer"
+	description="Cuéntame qué necesitas resolver y conversemos sobre tu proyecto web, sistema interno o automatización."
+	currentPath="/cotizar"
+	settings={settings}
+>
+	<section class="section-block">
+		<div class="container">
+			<span class="eyebrow">COTIZAR PROYECTO // INICIEMOS TU SOLUCIÓN</span>
+			<h1 class="title-3d">Cuéntame qué necesitas</h1>
+			<p class="lead">
+				Completa este formulario sencillo en 2 minutos o hablemos directamente por WhatsApp,
+				teléfono o correo.
+			</p>
+
+			{sent && (
+				<p class="alert alert-status" role="status">
+					¡Solicitud recibida! Guardé tu consulta y te responderé en menos de 24 horas hábiles.
+				</p>
+			)}
+
+			{errorCode && (
+				<p class="alert alert-error" role="alert">
+					No pudimos procesar tu solicitud ({errorCode}). Verifica los campos obligatorios e
+					inténtalo nuevamente.
+				</p>
+			)}
+
+			<div class="quote-grid" style="margin-top: 1.5rem;">
+				<form class="quote-form-card form-stack" method="POST" action="/api/contacto">
+					<input type="hidden" name="return_to" value="/cotizar" />
+					<input type="hidden" name="form_started_at" value={startedAt} />
+
+					<div class="sr-only" aria-hidden="true">
+						<label for="quote-website-url">Si eres una persona, deja este campo vacío</label>
+						<input
+							id="quote-website-url"
+							type="text"
+							name="website_url"
+							tabindex="-1"
+							autocomplete="off"
+						/>
+					</div>
+
+					<fieldset class="quote-fieldset">
+						<legend>1. ¿Qué tipo de proyecto necesitas? (Selecciona uno o varios)</legend>
+						<div class="choice-grid">
+							{projectTypeOptions.map((option) => (
+								<label class="choice-card">
+									<input type="checkbox" name="project_types" value={option} />
+									<span>{option}</span>
+								</label>
+							))}
+						</div>
+					</fieldset>
+
+					<div class="form-field">
+						<label for="cotizar-message">2. Describe brevemente tu negocio o necesidad</label>
+						<textarea
+							id="cotizar-message"
+							class="textarea"
+							name="message"
+							rows="4"
+							required
+							maxlength="2500"
+							placeholder="Ej: Necesito un sistema sencillo para controlar pedidos, stock y emitir comprobantes..."
+						></textarea>
+					</div>
+
+					<fieldset class="quote-fieldset">
+						<legend>3. Tus datos de contacto</legend>
+
+						<div class="form-field">
+							<label for="cotizar-name">Nombre completo</label>
+							<input
+								id="cotizar-name"
+								class="input"
+								type="text"
+								name="name"
+								required
+								maxlength="120"
+								autocomplete="name"
+								placeholder="Ej: Carlos Rojas"
+							/>
+						</div>
+
+						<div class="contact-channel-grid">
+							<div class="form-field">
+								<label for="cotizar-channel">Canal preferido</label>
+								<select id="cotizar-channel" class="select" name="contact_channel" required>
+									<option value="whatsapp">WhatsApp</option>
+									<option value="phone">Teléfono</option>
+									<option value="email">Correo electrónico</option>
+								</select>
+							</div>
+
+							<div class="form-field">
+								<label for="cotizar-contact-info">Teléfono, WhatsApp o correo</label>
+								<input
+									id="cotizar-contact-info"
+									class="input"
+									type="text"
+									name="contact_info"
+									required
+									maxlength="190"
+									placeholder="Ej: +56 9 1234 5678 o nombre@correo.cl"
+								/>
+							</div>
+						</div>
+					</fieldset>
+
+					<div>
+						<button class="btn btn-primary" type="submit">
+							<Send size={18} aria-hidden="true" />
+							<span>Enviar solicitud de cotización</span>
+						</button>
+						<p class="form-hint" style="margin-top: 0.625rem;">
+							Te responderé en menos de 24 horas hábiles. Sin spam ni compromisos.
+						</p>
+					</div>
+				</form>
+
+				<aside class="form-stack" aria-label="Contacto directo y preguntas frecuentes">
+					<div class="card">
+						<h2>¿Prefieres hablar directamente?</h2>
+						<div class="form-stack">
+							<a
+								class="btn btn-primary"
+								href={whatsappUrl ?? '/go/tarjeta'}
+								target={whatsappUrl ? '_blank' : undefined}
+								rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+							>
+								<MessageCircle size={18} aria-hidden="true" />
+								<span>Conversar por WhatsApp</span>
+							</a>
+
+							{settings.contactPhone && (
+								<a
+									class="btn btn-secondary"
+									href={`tel:${settings.contactPhone.replace(/[^\d+]/g, '')}`}
+								>
+									<Phone size={18} aria-hidden="true" />
+									<span>{settings.contactPhone}</span>
+								</a>
+							)}
+
+							{settings.contactEmail && (
+								<a class="btn btn-ghost" href={`mailto:${settings.contactEmail}`}>
+									<Mail size={18} aria-hidden="true" />
+									<span>{settings.contactEmail}</span>
+								</a>
+							)}
+						</div>
+					</div>
+
+					<div class="card">
+						<h2>Preguntas frecuentes</h2>
+						<div class="faq-stack">
+							{faqs.map((faq) => (
+								<details class="accordion">
+									<summary>{faq.q}</summary>
+									<div class="accordion-body">
+										<p style="margin-bottom: 0;">{faq.a}</p>
+									</div>
+								</details>
+							))}
+						</div>
+					</div>
+				</aside>
+			</div>
+		</div>
+	</section>
+</PublicLayout>

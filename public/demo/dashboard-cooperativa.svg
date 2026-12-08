@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-label="Vista previa del panel administrativo">
+	<rect width="960" height="600" fill="#0B0F17" />
+	<rect x="24" y="24" width="912" height="552" rx="16" fill="#151C2C" stroke="#243047" stroke-width="2" />
+	<rect x="24" y="24" width="210" height="552" rx="16" fill="#1C2538" />
+	<circle cx="64" cy="64" r="10" fill="#00E5FF" />
+	<rect x="86" y="56" width="110" height="16" rx="4" fill="#F1F5F9" />
+	<rect x="48" y="112" width="160" height="34" rx="6" fill="#0284C7" opacity="0.35" />
+	<rect x="48" y="160" width="140" height="24" rx="4" fill="#243047" />
+	<rect x="48" y="198" width="150" height="24" rx="4" fill="#243047" />
+	<rect x="48" y="236" width="128" height="24" rx="4" fill="#243047" />
+	<rect x="264" y="52" width="200" height="22" rx="5" fill="#F1F5F9" />
+	<rect x="264" y="96" width="200" height="104" rx="10" fill="#1C2538" stroke="#243047" />
+	<rect x="484" y="96" width="200" height="104" rx="10" fill="#1C2538" stroke="#243047" />
+	<rect x="704" y="96" width="200" height="104" rx="10" fill="#1C2538" stroke="#00E5FF" />
+	<rect x="284" y="118" width="90" height="12" rx="4" fill="#94A3B8" />
+	<rect x="284" y="144" width="120" height="28" rx="6" fill="#00E5FF" />
+	<rect x="504" y="118" width="90" height="12" rx="4" fill="#94A3B8" />
+	<rect x="504" y="144" width="110" height="28" rx="6" fill="#10B981" />
+	<rect x="724" y="118" width="100" height="12" rx="4" fill="#94A3B8" />
+	<rect x="724" y="144" width="130" height="28" rx="6" fill="#F1F5F9" />
+	<rect x="264" y="224" width="640" height="320" rx="12" fill="#1C2538" stroke="#243047" />
+	<polyline points="296,470 390,410 480,432 580,340 680,368 790,285 872,302" fill="none" stroke="#00E5FF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+	<circle cx="580" cy="340" r="7" fill="#00E5FF" />
+	<circle cx="790" cy="285" r="7" fill="#10B981" />
+</svg>

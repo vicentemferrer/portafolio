@@ -63,6 +63,7 @@ pnpm install
 | `astro dev --background` | Inicia el servidor en segundo plano (`astro dev status`, `astro dev logs`, `astro dev stop`) |
 | `pnpm check` / `pnpm astro check` | Verifica tipos TypeScript y plantillas `.astro` |
 | `pnpm test` | Ejecuta la suite de pruebas unitarias y arquitectónicas (`vitest`) |
+| `pnpm run seed:dev` | Puebla la BD local `portafolio` con datos ficticios limpios |
 | `pnpm build` | Compila el servidor SSR standalone en `./dist/` |
 | `pnpm preview` | Previsualiza la compilación localmente |
 
@@ -106,7 +107,8 @@ GITHUB_APP_PRIVATE_KEY_PATH=
 | :--- | :--- | :---: | :--- |
 | **Base** | Día 1 | ✅ Completado | Configuración Astro SSR, análisis v2.1 y documentación oficial organizada. |
 | **Hito 1** | Fase 1 | ✅ Completado | `output: 'server'`, `.env.example`, `src/server/db.ts`, `settings.repo.ts`, Design System Cian Pizarra y 3 layouts base. |
-| **Hito 1** | Fases 2–4 | ⏳ Pendiente | Sitio público Zero-JS, `/go/*`, `/api/contacto` y panel `/admin/*`. |
+| **Hito 1** | Fase 2 | ✅ Completado | Sitio público Zero-JS (`/`, `/proyectos`, `/proyectos/[slug]`, `/sobre-mi`, `/cotizar`, `/404`, `/500`), Lucide SSR, Markdown seguro y `dev-seed.mjs`. |
+| **Hito 1** | Fases 3–4 | ⏳ Pendiente | `/go/*`, `/media/*`, `POST /api/contacto` y panel `/admin/*`. |
 | **Hito 2** | Fase 5 | ⏳ Pendiente | Motor de sincronización GitHub App (`@octokit/app`, `GET_LOCK`) y estadísticas reales en `/sobre-mi`. |
 
 Ver plan detallado, criterios de salida y decisiones técnicas en [docs/ROADMAP.md](./docs/ROADMAP.md).

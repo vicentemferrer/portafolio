@@ -17,8 +17,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Design System Cian Pizarra (Zero-JS / WCAG AA-AAA):** `src/styles/tokens.css`, `base.css`, `components.css` y `admin.css` con `.title-3d` exclusivo en `<h1>`, `<details>/<summary>` (`Menú ☰`) y tablas admin responsivas en tarjetas móviles.
 - **Layouts base y verificación:** `PublicLayout.astro`, `MinimalCardLayout.astro`, `AdminLayout.astro`, portada inicial en `src/pages/index.astro` y suite automatizada `tests/phase1.foundation.test.ts`.
 
-### Planificado — Hito 1 (Lanzamiento a Producción: Fases 2 a 4)
-- **Fase 2 — Sitio Público Zero-JS:** Implementar `/`, `/proyectos`, `/proyectos/[slug]` (`301`, `?preview=1`, Lightbox `popover="auto"`), `/sobre-mi`, `/cotizar`, `/404` y `/500` con seeds ficticios limpios.
+### Añadido — Fase 2 (Sitio Público Zero-JS, Seeds Limpios e Iconografía Lucide)
+- **Iconografía y Markdown seguro:** Integración de `@lucide/astro` (SVG inline SSR sin JS en cliente) y `src/server/markdown.ts` (`marked` + `sanitize-html` con lista blanca estricta anti-XSS).
+- **Repositorios de dominio:** `src/server/repositories/projects.repo.ts` (destacados, catálogo con filtros parametrizados, resolución de slugs `301`/`404`/`?preview=1`, privacidad estricta de `repo_url` y transacción `updateProjectSlug` anti-bucles) y `src/server/repositories/languages.repo.ts` (CTE normalizada v2.1 con `NULLIF`).
+- **Vistas y componentes públicos Zero-JS:** `ProjectCard.astro`, `QuickContactForm.astro`, `GalleryLightbox.astro` (`popover="auto"`), `/`, `/proyectos`, `/proyectos/[slug]`, `/sobre-mi`, `/cotizar`, `/404` y `/500` con paleta oscura Cian Pizarra y estilos alineados a los mockups.
+- **Seeds y pruebas:** `database/seeds/dev-seed.mjs` con datos ficticios limpios e ilustraciones SVG en `public/demo/`, y `tests/phase2.public.test.ts` (XSS, slugs, SQLi, CTE real en MySQL 8.4.3 y auditoría Zero-JS/Tabs).
+
+### Planificado — Hito 1 (Lanzamiento a Producción: Fases 3 a 4)
 - **Fase 3 — Contacto On-Site, Media y `/go/*`:** Implementar `POST /api/contacto` (anti-spam + PRG `303` + alerta webhook `<= 3000 ms`), `/media/[...path]` y `/go/cv`, `/go/contacto`, `/go/tarjeta`, `/go/[slug]`.
 - **Fase 4 — Seguridad y Panel `/admin/*`:** CLI `create-admin.mjs`, middleware OWASP, sesiones HMAC-SHA256, CSRF + `Origin`/`Host`, `login_attempts` y panel administrativo completo con galería WebP.
 

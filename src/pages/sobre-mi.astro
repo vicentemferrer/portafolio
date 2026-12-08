@@ -1,0 +1,183 @@
+---
+import { ArrowRight, Download, MessageCircle } from '@lucide/astro';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { getLanguageStatsSafe } from '../server/repositories/languages.repo';
+import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
+
+const [settings, languageStats] = await Promise.all([
+	getSiteSettingsSafe(),
+	getLanguageStatsSafe(),
+]);
+
+const whatsappUrl = buildWhatsAppUrl(
+	settings.contactWhatsapp,
+	'Hola Vicente, me gustaría conversar sobre un proyecto de software.',
+);
+
+const initials = settings.contactName
+	.split(/\s+/)
+	.filter(Boolean)
+	.slice(0, 2)
+	.map((part) => part[0]?.toUpperCase() ?? '')
+	.join('') || 'VF';
+
+const steps = [
+	{
+		num: '01 /',
+		title: 'Diagnóstico',
+		body: 'Conversamos sobre tu operación actual y definimos el problema real que necesitamos resolver.',
+	},
+	{
+		num: '02 /',
+		title: 'Propuesta clara',
+		body: 'Te entrego un alcance concreto, plazos realistas y presupuesto cerrado sin letras chicas.',
+	},
+	{
+		num: '03 /',
+		title: 'Desarrollo con avances',
+		body: 'Construimos por etapas con revisiones periódicas para que pruebes el sistema antes de terminar.',
+	},
+	{
+		num: '04 /',
+		title: 'Entrega y capacitación',
+		body: 'Puesta en marcha en tu servidor o dominio, guía práctica para el equipo y soporte directo.',
+	},
+];
+---
+
+<PublicLayout
+	title="Sobre mí y Metodología — Vicente Ferrer"
+	description="Trayectoria, proceso de trabajo en 4 pasos, currículum y lenguajes utilizados en sistemas reales por Vicente Ferrer."
+	currentPath="/sobre-mi"
+	settings={settings}
+>
+	<section class="section-block">
+		<div class="container">
+			<span class="eyebrow">SOBRE MÍ // MI TRAYECTORIA &amp; METODOLOGÍA</span>
+			<h1 class="title-3d">Cómo trabajo: tecnología sin complicaciones</h1>
+
+			<div class="card bio-grid" style="margin-top: 1.5rem;">
+				<div class="portrait-frame">
+					<div class="portrait-monogram" aria-hidden="true">{initials}</div>
+					<strong>{settings.contactName}</strong>
+					<span class="form-hint">{settings.contactLocation}</span>
+				</div>
+
+				<div>
+					<p class="lead">
+						Construyo software para resolver problemas concretos en empresas, organizaciones y
+						equipos pequeños, enfocándome en que cualquier persona pueda usarlo sin esfuerzo ni
+						jerga técnica.
+					</p>
+					<p>
+						{settings.contactName} — {settings.contactTitle}. Priorizo sistemas rápidos, estables y
+						mantenibles a largo plazo.
+					</p>
+					<div class="actions-row" style="margin-top: 1.25rem;">
+						<a class="btn btn-primary" href="/go/cv">
+							<Download size={18} aria-hidden="true" />
+							<span>Descargar CV (PDF)</span>
+						</a>
+						<a
+							class="btn btn-secondary"
+							href={whatsappUrl ?? '/cotizar'}
+							target={whatsappUrl ? '_blank' : undefined}
+							rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+						>
+							<MessageCircle size={18} aria-hidden="true" />
+							<span>Hablar por WhatsApp</span>
+						</a>
+					</div>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<section class="section-block" aria-labelledby="proceso-titulo">
+		<div class="container">
+			<h2 id="proceso-titulo">Mi proceso paso a paso</h2>
+			<ol class="process-steps">
+				{steps.map((step) => (
+					<li class="process-step-card">
+						<span class="process-step-num">{step.num}</span>
+						<h3>{step.title}</h3>
+						<p style="margin-bottom: 0;">{step.body}</p>
+					</li>
+				))}
+			</ol>
+		</div>
+	</section>
+
+	<section class="section-block" aria-labelledby="lenguajes-titulo">
+		<div class="container">
+			<h2 id="lenguajes-titulo">Lenguajes y actividad real</h2>
+			<p>
+				Distribución real de código en repositorios sincronizados. Los lenguajes con casos de
+				estudio publicados permiten filtrar directamente el catálogo.
+			</p>
+
+			{languageStats.length > 0 ? (
+				<div class="lang-grid" style="margin-top: 1.25rem;">
+					{languageStats.map((stat) => {
+						const pct = Math.max(0, Math.min(100, Number(stat.bytesPct) || 0));
+						const canFilter = stat.publishedProjectsCount > 0 && Boolean(stat.techSlug);
+						const accentColor = stat.colorHex || 'var(--accent-neon)';
+
+						return canFilter && stat.techSlug ? (
+							<a
+								class="lang-card lang-card-link"
+								href={`/proyectos?tech=${encodeURIComponent(stat.techSlug)}`}
+							>
+								<span class="lang-card-title">{stat.language}</span>
+								<div class="lang-progress-track" aria-hidden="true">
+									<div
+										class="lang-progress-bar"
+										style={`width: ${pct}%; background-color: ${accentColor};`}
+									></div>
+								</div>
+								<p class="lang-meta">
+									{pct.toFixed(1)}% · {stat.reposCount}{' '}
+									{stat.reposCount === 1 ? 'repositorio' : 'repositorios'}
+								</p>
+								<span class="lang-cta">
+									Ver {stat.publishedProjectsCount}{' '}
+									{stat.publishedProjectsCount === 1 ? 'proyecto' : 'proyectos'} →
+								</span>
+							</a>
+						) : (
+							<div class="lang-card lang-card-static">
+								<span class="lang-card-title">{stat.language}</span>
+								<div class="lang-progress-track" aria-hidden="true">
+									<div
+										class="lang-progress-bar"
+										style={`width: ${pct}%; background-color: ${accentColor};`}
+									></div>
+								</div>
+								<p class="lang-meta">
+									{pct.toFixed(1)}% · {stat.reposCount}{' '}
+									{stat.reposCount === 1 ? 'repositorio' : 'repositorios'}
+								</p>
+								<p class="lang-static-note">Uso interno / repositorios privados</p>
+							</div>
+						);
+					})}
+				</div>
+			) : (
+				<div class="card">
+					<p style="margin-bottom: 0;">
+						Las métricas de lenguajes estarán disponibles luego de sincronizar los repositorios en
+						el panel administrativo.
+					</p>
+				</div>
+			)}
+
+			<div class="actions-row" style="margin-top: 2rem;">
+				<a class="btn btn-primary" href="/cotizar">
+					<span>Cotizar un proyecto</span>
+					<ArrowRight size={18} aria-hidden="true" />
+				</a>
+				<a class="btn btn-secondary" href="/proyectos">Explorar proyectos publicados</a>
+			</div>
+		</div>
+	</section>
+</PublicLayout>

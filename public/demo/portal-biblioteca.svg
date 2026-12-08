@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-label="Vista previa de portal comunitario de biblioteca">
+	<rect width="960" height="600" fill="#0B0F17" />
+	<rect x="24" y="24" width="912" height="552" rx="16" fill="#151C2C" stroke="#243047" stroke-width="2" />
+	<rect x="64" y="56" width="832" height="56" rx="10" fill="#1C2538" stroke="#334155" />
+	<rect x="88" y="74" width="280" height="20" rx="5" fill="#94A3B8" />
+	<rect x="772" y="68" width="104" height="32" rx="6" fill="#00E5FF" />
+	<rect x="64" y="140" width="540" height="404" rx="12" fill="#1C2538" stroke="#243047" />
+	<rect x="92" y="172" width="484" height="72" rx="8" fill="#0B0F17" stroke="#243047" />
+	<rect x="92" y="264" width="484" height="72" rx="8" fill="#0B0F17" stroke="#243047" />
+	<rect x="92" y="356" width="484" height="72" rx="8" fill="#0B0F17" stroke="#00E5FF" />
+	<rect x="92" y="448" width="484" height="72" rx="8" fill="#0B0F17" stroke="#243047" />
+	<rect x="632" y="140" width="264" height="404" rx="12" fill="#1C2538" stroke="#334155" />
+	<rect x="660" y="172" width="140" height="18" rx="4" fill="#00E5FF" />
+	<rect x="660" y="212" width="208" height="14" rx="4" fill="#94A3B8" />
+	<rect x="660" y="242" width="184" height="14" rx="4" fill="#94A3B8" />
+	<rect x="660" y="286" width="208" height="40" rx="8" fill="#0284C7" opacity="0.35" />
+	<rect x="660" y="346" width="208" height="40" rx="8" fill="#10B981" opacity="0.28" />
+</svg>

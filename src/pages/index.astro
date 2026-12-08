@@ -1,78 +1,188 @@
 ---
+import {
+	ArrowDown,
+	ArrowRight,
+	LayoutTemplate,
+	MessageCircle,
+	RefreshCw,
+	Settings,
+} from '@lucide/astro';
+import ProjectCard from '../components/public/ProjectCard.astro';
+import QuickContactForm from '../components/public/QuickContactForm.astro';
 import PublicLayout from '../layouts/PublicLayout.astro';
-import { getSiteSettingsSafe } from '../server/repositories/settings.repo';
+import { getFeaturedProjects } from '../server/repositories/projects.repo';
+import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
 
 const settings = await getSiteSettingsSafe();
+let featuredProjects: Awaited<ReturnType<typeof getFeaturedProjects>> = [];
+try {
+	featuredProjects = await getFeaturedProjects(3);
+} catch (error) {
+	const message = error instanceof Error ? error.message : 'Error desconocido';
+	console.warn(`[index] No se pudieron cargar proyectos destacados: ${message}`);
+}
+
+const whatsappUrl = buildWhatsAppUrl(
+	settings.contactWhatsapp,
+	'Hola Vicente, vi tu portafolio y me gustaría conversar sobre un proyecto.',
+);
+const sent = Astro.url.searchParams.get('enviado') === '1';
+const errorCode = Astro.url.searchParams.get('error');
 ---
 
 <PublicLayout
-	title="Vicente Ferrer — Desarrollo de Software"
-	description="Portafolio profesional de Vicente Ferrer. Sistemas web, automatizaciones y soluciones digitales claras y confiables."
+	title="Vicente Ferrer — Desarrollo de Software y Soluciones Digitales"
+	description="Sistemas a medida, aplicaciones web y automatizaciones fáciles de usar por cualquier persona. Código ordenado, sin complicaciones."
 	currentPath="/"
 	settings={settings}
 >
-	<section class="section-block">
+	<section class="hero-section">
 		<div class="container">
-			<span class="eyebrow">VICENTE FERRER · DESARROLLO A MEDIDA</span>
-			<h1 class="title-3d">Software claro y confiable</h1>
+			<span class="eyebrow">DESARROLLO DE SOFTWARE // SOLUCIONES DIGITALES</span>
+			<h1 class="title-3d">Desarrollo de software // Soluciones digitales sólidas</h1>
 			<p class="lead">
-				Diseño y construyo sitios web, sistemas administrativos y automatizaciones pensadas para
-				funcionar rápido, sin complicaciones y con soporte directo.
+				Sistemas a medida, aplicaciones web y automatizaciones fáciles de usar por cualquier
+				persona. Código ordenado, sin complicaciones.
 			</p>
-			<div class="actions-row">
-				<a class="btn btn-primary" href="#proyectos">Ver proyectos ↓</a>
-				<a class="btn btn-secondary" href="/cotizar">Cotizar un proyecto</a>
+			<div class="actions-row hero-actions">
+				<a class="btn btn-primary" href="#proyectos">
+					<span>Ver Proyectos</span>
+					<ArrowDown size={18} aria-hidden="true" />
+				</a>
+				<a
+					class="btn btn-secondary"
+					href={whatsappUrl ?? '/cotizar'}
+					target={whatsappUrl ? '_blank' : undefined}
+					rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+				>
+					<MessageCircle size={18} aria-hidden="true" />
+					<span>Hablar por WhatsApp</span>
+				</a>
 			</div>
 		</div>
 	</section>
 
-	<section id="proyectos" class="section-block">
+	<section id="proyectos" class="section-block" aria-labelledby="destacados-titulo">
 		<div class="container">
-			<h2>Proyectos destacados</h2>
-			<div class="grid-auto">
-				<article class="card">
-					<span class="badge">Fase 2 pendiente</span>
-					<h3>Catálogo dinámico SSR</h3>
-					<p>
-						En la Fase 2 esta sección mostrará los proyectos reales publicados y destacados desde
-						MySQL.
-					</p>
-				</article>
+			<div class="section-header-row">
+				<h2 id="destacados-titulo">Proyectos destacados</h2>
+				<a class="project-card-link" href="/proyectos">
+					<span>Ver catálogo completo</span>
+					<ArrowRight size={17} aria-hidden="true" />
+				</a>
 			</div>
-		</div>
-	</section>
 
-	<section id="servicios" class="section-block">
-		<div class="container">
-			<h2>Cómo puedo ayudarte</h2>
-			<div class="grid-auto">
-				<article class="card">
-					<h3>Sitios web y catálogos</h3>
-					<p>Páginas rápidas, legibles desde cualquier teléfono y fáciles de mantener.</p>
-				</article>
-				<article class="card">
-					<h3>Sistemas internos</h3>
-					<p>Paneles para ordenar clientes, inventarios, cotizaciones y documentos.</p>
-				</article>
-				<article class="card">
-					<h3>Integraciones y automatización</h3>
-					<p>Conexión entre herramientas existentes para ahorrar tiempo operativo.</p>
-				</article>
-			</div>
-		</div>
-	</section>
-
-	<section id="contacto" class="section-block">
-		<div class="container">
-			<div class="card-elevated">
-				<h2>¿Tienes una idea o proyecto en mente?</h2>
-				<p>
-					Cuéntame qué necesitas resolver y coordinamos una propuesta clara sin compromisos.
-				</p>
-				<div class="actions-row">
-					<a class="btn btn-primary" href="/cotizar">Ir al formulario de cotización</a>
-					<a class="btn btn-ghost" href="/sobre-mi">Conocer mi forma de trabajo</a>
+			{featuredProjects.length > 0 ? (
+				<div class="projects-grid">
+					{featuredProjects.map((project, index) => (
+						<ProjectCard project={project} index={index} compact={true} />
+					))}
 				</div>
+			) : (
+				<div class="card">
+					<p>
+						Aún no hay proyectos destacados publicados. Puedes explorar el catálogo o escribirme
+						directamente para conocer casos recientes.
+					</p>
+					<a class="btn btn-secondary" href="/proyectos">Ir al catálogo</a>
+				</div>
+			)}
+		</div>
+	</section>
+
+	<section id="servicios" class="section-block" aria-labelledby="servicios-titulo">
+		<div class="container">
+			<div class="section-header-row">
+				<h2 id="servicios-titulo">Servicios a tu medida</h2>
+				<a class="project-card-link" href="/sobre-mi">
+					<span>Conocer cómo trabajo</span>
+					<ArrowRight size={17} aria-hidden="true" />
+				</a>
+			</div>
+
+			<div class="services-grid">
+				<article class="service-item">
+					<div class="service-icon-box" aria-hidden="true">
+						<Settings size={22} />
+					</div>
+					<div>
+						<h3>Sistemas de Gestión</h3>
+						<p>
+							Plataformas internas claras para ordenar ventas, inventarios, cobranzas y reportes sin
+							depender de planillas dispersas.
+						</p>
+					</div>
+				</article>
+
+				<article class="service-item">
+					<div class="service-icon-box" aria-hidden="true">
+						<LayoutTemplate size={22} />
+					</div>
+					<div>
+						<h3>Páginas Web y Catálogos</h3>
+						<p>
+							Sitios rápidos, accesibles desde cualquier celular y pensados para que tus clientes te
+							encuentren y contacten sin trabas.
+						</p>
+					</div>
+				</article>
+
+				<article class="service-item">
+					<div class="service-icon-box" aria-hidden="true">
+						<RefreshCw size={22} />
+					</div>
+					<div>
+						<h3>Automatización de Procesos</h3>
+						<p>
+							Conexión entre herramientas existentes, carga de documentos y tareas repetitivas para
+							ahorrar tiempo operativo cada semana.
+						</p>
+					</div>
+				</article>
+			</div>
+
+			<div class="card" style="margin-top: 1.5rem;">
+				<h3>Trato directo y capacitación incluida</h3>
+				<p style="margin-bottom: 0;">
+					Trabajo paso a paso con avances visibles, lenguaje cotidiano y acompañamiento práctico
+					para todo tu equipo.
+				</p>
+			</div>
+		</div>
+	</section>
+
+	<section id="contacto" class="section-block" aria-labelledby="contacto-titulo">
+		<div class="container home-split-grid">
+			<div>
+				<span class="eyebrow">CONTACTO DIRECTO</span>
+				<h2 id="contacto-titulo">¿Conversemos sobre tu proyecto?</h2>
+				<p class="lead">
+					Cuéntame qué necesitas resolver y evaluamos juntos la solución más simple y sostenible
+					para tu negocio.
+				</p>
+				<p>
+					Si prefieres detallar el alcance paso a paso o revisar preguntas frecuentes, también
+					puedes usar el formulario guiado de cotización.
+				</p>
+				<div class="actions-row" style="margin-top: 1.25rem;">
+					<a
+						class="btn btn-secondary"
+						href={whatsappUrl ?? '/go/tarjeta'}
+						target={whatsappUrl ? '_blank' : undefined}
+						rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+					>
+						<MessageCircle size={18} aria-hidden="true" />
+						<span>Escribir por WhatsApp</span>
+					</a>
+					<a class="btn btn-ghost" href="/cotizar">
+						<span>Ir a cotizar proyecto</span>
+						<ArrowRight size={17} aria-hidden="true" />
+					</a>
+				</div>
+			</div>
+
+			<div>
+				<QuickContactForm returnTo="/" sent={sent} errorCode={errorCode} />
 			</div>
 		</div>
 	</section>

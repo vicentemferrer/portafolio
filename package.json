@@ -11,16 +11,21 @@
 		"preview": "astro preview",
 		"check": "astro check",
 		"test": "vitest run",
+		"seed:dev": "node database/seeds/dev-seed.mjs",
 		"astro": "astro"
 	},
 	"dependencies": {
 		"@astrojs/node": "^11.1.15",
+		"@lucide/astro": "^1.88.0",
 		"astro": "7.4.14",
-		"mysql2": "^3.26.1"
+		"marked": "^18.4.0",
+		"mysql2": "^3.26.1",
+		"sanitize-html": "^2.18.2"
 	},
 	"devDependencies": {
 		"@astrojs/check": "^0.9.12",
 		"@types/node": "^26.6.11",
+		"@types/sanitize-html": "^2.16.2",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.2"
 	}

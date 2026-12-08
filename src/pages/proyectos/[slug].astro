@@ -1,0 +1,283 @@
+---
+import { ArrowLeft, ExternalLink, GitFork, Lock } from '@lucide/astro';
+import GalleryLightbox from '../../components/public/GalleryLightbox.astro';
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import { renderSafeMarkdown } from '../../server/markdown';
+import { resolveProjectBySlug, type ProjectStatus } from '../../server/repositories/projects.repo';
+
+const rawSlug = Astro.params.slug ?? '';
+const allowDraftPreview =
+	Boolean(Astro.locals.adminUser) && Astro.url.searchParams.get('preview') === '1';
+
+const resolution = await resolveProjectBySlug(rawSlug, { allowDraftPreview });
+
+if (resolution.kind === 'redirect') {
+	return Astro.redirect(`/proyectos/${resolution.targetSlug}`, 301);
+}
+
+if (resolution.kind === 'not_found') {
+	Astro.response.status = 404;
+}
+
+const STATUS_LABELS: Record<ProjectStatus, string> = {
+	production: 'En producción',
+	in_development: 'En desarrollo',
+	completed: 'Completado',
+	archived: 'Archivado',
+};
+
+const project = resolution.kind === 'found' ? resolution.project : null;
+const isDraftPreview = resolution.kind === 'found' ? resolution.isDraftPreview : false;
+const safeContentHtml = project ? renderSafeMarkdown(project.contentMd) : '';
+const hasContributionBlock = Boolean(
+	project && project.sourceType === 'contribution' && project.contributionMeta,
+);
+---
+
+{project ? (
+	<PublicLayout
+		title={`${project.title} — Caso de Estudio | Vicente Ferrer`}
+		description={project.tagline}
+		ogImage={project.coverImagePath ?? undefined}
+		canonicalPath={`/proyectos/${project.slug}`}
+		noindex={isDraftPreview}
+		currentPath="/proyectos"
+	>
+		<section class="section-block">
+			<div class="container">
+				{isDraftPreview && (
+					<p class="alert alert-warning" role="status">
+						Vista previa de borrador (visible únicamente con sesión administrativa activa).
+					</p>
+				)}
+
+				<a class="breadcrumb" href="/proyectos">
+					<ArrowLeft size={17} aria-hidden="true" />
+					<span>Volver a Proyectos / Caso de Estudio</span>
+				</a>
+
+				<span class="eyebrow">{project.category} // CASO DE ESTUDIO</span>
+				<h1 class="title-3d">{project.title}</h1>
+				<p class="lead">{project.tagline}</p>
+
+				<details class="accordion mobile-specs-accordion">
+					<summary>Ficha Técnica</summary>
+					<div class="accordion-body">
+						<dl class="specs-list">
+							{project.clientName && (
+								<div class="specs-row">
+									<dt>Cliente / Organización</dt>
+									<dd>{project.clientName}</dd>
+								</div>
+							)}
+							<div class="specs-row">
+								<dt>Rol</dt>
+								<dd>{project.role}</dd>
+							</div>
+							<div class="specs-row">
+								<dt>Estado</dt>
+								<dd>{STATUS_LABELS[project.status]}</dd>
+							</div>
+							{project.highlights.length > 0 && (
+								<div class="specs-row">
+									<dt>Impacto y resultados</dt>
+									<dd>{project.highlights.join(' · ')}</dd>
+								</div>
+							)}
+						</dl>
+
+						{project.technologies.length > 0 && (
+							<div class="chip-list" style="margin-top: 1rem;">
+								{project.technologies.map((tech) => (
+									<a class="chip" href={`/proyectos?tech=${encodeURIComponent(tech.slug)}`}>
+										{tech.name}
+									</a>
+								))}
+							</div>
+						)}
+
+						<div class="actions-row" style="margin-top: 1rem;">
+							{project.liveUrl && (
+								<a
+									class="btn btn-primary"
+									href={project.liveUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									<span>Ver demo en vivo</span>
+									<ExternalLink size={17} aria-hidden="true" />
+								</a>
+							)}
+							{project.showRepoLink && project.repoUrl ? (
+								<a
+									class="btn btn-secondary"
+									href={project.repoUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									<GitFork size={17} aria-hidden="true" />
+									<span>Ver repositorio</span>
+								</a>
+							) : (
+								<span class="form-hint">
+									<Lock size={14} aria-hidden="true" /> Código privado, no se muestra enlace de
+									repositorio.
+								</span>
+							)}
+						</div>
+					</div>
+				</details>
+
+				<div class="case-study-grid">
+					<article>
+						<div class="prose-content" set:html={safeContentHtml} />
+
+						{hasContributionBlock && project.contributionMeta && (
+							<section class="contribution-box" aria-labelledby="mi-aporte-titulo">
+								<h2 id="mi-aporte-titulo">Mi aporte en este proyecto</h2>
+								{project.contributionMeta.roleDetail && (
+									<p><strong>Rol específico:</strong> {project.contributionMeta.roleDetail}</p>
+								)}
+								{project.contributionMeta.teamContext && (
+									<p>{project.contributionMeta.teamContext}</p>
+								)}
+								{project.contributionMeta.summary && <p>{project.contributionMeta.summary}</p>}
+								{project.contributionMeta.contributions &&
+									project.contributionMeta.contributions.length > 0 && (
+										<ul>
+											{project.contributionMeta.contributions.map((item) => (
+												<li>{item}</li>
+											))}
+										</ul>
+									)}
+							</section>
+						)}
+
+						<GalleryLightbox media={project.media} projectTitle={project.title} />
+					</article>
+
+					<aside class="desktop-specs-aside" aria-label="Ficha técnica y testimonio">
+						<div class="card">
+							<h2>Ficha Técnica</h2>
+							<dl class="specs-list">
+								{project.clientName && (
+									<div class="specs-row">
+										<dt>Cliente / Organización</dt>
+										<dd>{project.clientName}</dd>
+									</div>
+								)}
+								<div class="specs-row">
+									<dt>Rol</dt>
+									<dd>{project.role}</dd>
+								</div>
+								<div class="specs-row">
+									<dt>Estado</dt>
+									<dd>{STATUS_LABELS[project.status]}</dd>
+								</div>
+								{project.highlights.length > 0 && (
+									<div class="specs-row">
+										<dt>Impacto y resultados</dt>
+										<dd>
+											<ul style="margin: 0.25rem 0 0; padding-left: 1.15rem;">
+												{project.highlights.map((item) => (
+													<li>{item}</li>
+												))}
+											</ul>
+										</dd>
+									</div>
+								)}
+							</dl>
+
+							{project.technologies.length > 0 && (
+								<div style="margin-top: 1.25rem;">
+									<span class="filter-label">Tecnologías</span>
+									<div class="chip-list" style="margin-top: 0.5rem;">
+										{project.technologies.map((tech) => (
+											<a
+												class="chip"
+												href={`/proyectos?tech=${encodeURIComponent(tech.slug)}`}
+											>
+												{tech.name}
+											</a>
+										))}
+									</div>
+								</div>
+							)}
+
+							<div class="form-stack" style="margin-top: 1.25rem;">
+								{project.liveUrl && (
+									<a
+										class="btn btn-primary"
+										href={project.liveUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										<span>Ver demo en vivo</span>
+										<ExternalLink size={17} aria-hidden="true" />
+									</a>
+								)}
+
+								{project.showRepoLink && project.repoUrl ? (
+									<a
+										class="btn btn-secondary"
+										href={project.repoUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										<GitFork size={17} aria-hidden="true" />
+										<span>Ver repositorio</span>
+									</a>
+								) : (
+									<p class="form-hint" style="display: flex; align-items: center; gap: 0.4rem;">
+										<Lock size={15} aria-hidden="true" />
+										<span>Código privado (sin enlace público).</span>
+									</p>
+								)}
+							</div>
+						</div>
+
+						{project.testimonial && (
+							<div class="testimonial-card">
+								<blockquote>“{project.testimonial.quote}”</blockquote>
+								<p class="testimonial-author">
+									— {project.testimonial.author}
+									{project.testimonial.role ? `, ${project.testimonial.role}` : ''}
+								</p>
+							</div>
+						)}
+
+						<div class="card-elevated">
+							<h3>¿Necesitas algo similar?</h3>
+							<p>Cuéntame tu caso y evaluamos la mejor alternativa para tu negocio.</p>
+							<a class="btn btn-primary" href="/cotizar">Cotizar proyecto similar</a>
+						</div>
+					</aside>
+				</div>
+			</div>
+		</section>
+	</PublicLayout>
+) : (
+	<PublicLayout
+		title="Proyecto no encontrado — Vicente Ferrer"
+		description="El proyecto solicitado no está disponible o fue movido."
+		noindex={true}
+		currentPath="/proyectos"
+	>
+		<section class="error-shell">
+			<div class="container">
+				<div class="error-card">
+					<span class="eyebrow">ERROR 404 // PROYECTO NO DISPONIBLE</span>
+					<h1 class="title-3d">Proyecto no encontrado</h1>
+					<p>
+						No encontramos un proyecto publicado con esa dirección. Puede haber cambiado de nombre
+						o encontrarse en estado borrador.
+					</p>
+					<div class="actions-row">
+						<a class="btn btn-primary" href="/proyectos">Ver todos los proyectos</a>
+						<a class="btn btn-secondary" href="/">Volver al inicio</a>
+					</div>
+				</div>
+			</div>
+		</section>
+	</PublicLayout>
+)}
