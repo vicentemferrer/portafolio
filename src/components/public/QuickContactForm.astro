@@ -1,5 +1,6 @@
 ---
 import { Send } from '@lucide/astro';
+import { createSignedFormToken } from '../../server/security';
 
 interface Props {
 	returnTo?: string;
@@ -8,7 +9,21 @@ interface Props {
 }
 
 const { returnTo = '/', sent = false, errorCode = null } = Astro.props;
-const startedAt = String(Date.now());
+const formToken = createSignedFormToken();
+
+const ERROR_MESSAGES: Record<string, string> = {
+	datos_invalidos: 'Revisa que tu nombre, dato de contacto y mensaje estén completos y válidos.',
+	tiempo_invalido:
+		'Por seguridad, espera unos segundos antes de enviar o recarga la página e inténtalo de nuevo.',
+	limite_envios:
+		'Has realizado varios envíos recientes. Por favor espera unos minutos o contáctame por WhatsApp.',
+	error_servidor:
+		'Ocurrió un inconveniente temporal al guardar tu consulta. Inténtalo nuevamente en un momento.',
+};
+
+const errorText = errorCode
+	? (ERROR_MESSAGES[errorCode] ?? 'No se pudo enviar la consulta. Inténtalo nuevamente.')
+	: null;
 ---
 
 <div class="card">
@@ -21,15 +36,15 @@ const startedAt = String(Date.now());
 		</p>
 	)}
 
-	{errorCode && (
+	{errorText && (
 		<p class="alert alert-error" role="alert">
-			No se pudo enviar la consulta ({errorCode}). Revisa los campos e inténtalo nuevamente.
+			{errorText}
 		</p>
 	)}
 
 	<form class="form-stack" method="POST" action="/api/contacto">
 		<input type="hidden" name="return_to" value={returnTo} />
-		<input type="hidden" name="form_started_at" value={startedAt} />
+		<input type="hidden" name="form_token" value={formToken} />
 
 		<div class="sr-only" aria-hidden="true">
 			<label for="quick-website-url">Si eres una persona, deja este campo vacío</label>
@@ -50,6 +65,7 @@ const startedAt = String(Date.now());
 				type="text"
 				name="name"
 				required
+				minlength="2"
 				maxlength="120"
 				autocomplete="name"
 				placeholder="Ej: Andrea Muñoz"
@@ -74,6 +90,7 @@ const startedAt = String(Date.now());
 					type="text"
 					name="contact_info"
 					required
+					minlength="3"
 					maxlength="190"
 					placeholder="Ej: +56 9 1234 5678"
 				/>
@@ -88,7 +105,8 @@ const startedAt = String(Date.now());
 				name="message"
 				rows="3"
 				required
-				maxlength="2000"
+				minlength="5"
+				maxlength="2500"
 				placeholder="Cuéntame brevemente tu proyecto o consulta..."
 			></textarea>
 		</div>

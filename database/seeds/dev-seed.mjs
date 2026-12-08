@@ -30,6 +30,51 @@ const SITE_SETTINGS = [
 	['cv_download_name', 'CV-Vicente-Ferrer.pdf'],
 ];
 
+const SHORT_LINKS = [
+	{
+		slug: 'github',
+		kind: 'redirect',
+		targetUrl: 'https://github.com/vicentemferrer',
+		filePath: null,
+		label: 'Perfil de GitHub',
+	},
+	{
+		slug: 'linkedin',
+		kind: 'redirect',
+		targetUrl: 'https://www.linkedin.com/in/vicente-ferrer-demo',
+		filePath: null,
+		label: 'Perfil profesional',
+	},
+	{
+		slug: 'whatsapp',
+		kind: 'redirect',
+		targetUrl: 'https://wa.me/56900000000',
+		filePath: null,
+		label: 'Chat directo por WhatsApp',
+	},
+	{
+		slug: 'cv',
+		kind: 'file',
+		targetUrl: null,
+		filePath: null,
+		label: 'Descarga de currículum PDF',
+	},
+	{
+		slug: 'contacto',
+		kind: 'vcard',
+		targetUrl: null,
+		filePath: null,
+		label: 'Tarjeta vCard (.vcf)',
+	},
+	{
+		slug: 'tarjeta',
+		kind: 'contact_card',
+		targetUrl: null,
+		filePath: null,
+		label: 'Tarjeta digital QR',
+	},
+];
+
 const TECHNOLOGIES = [
 	{ name: 'PHP', slug: 'php', kind: 'language', iconKey: 'php', colorHex: '#777BB4' },
 	{
@@ -545,6 +590,19 @@ async function runSeed() {
 					[projectId, item.filePath, item.altText, item.caption, item.displayOrder],
 				);
 			}
+		}
+
+		for (const link of SHORT_LINKS) {
+			await conn.query(
+				`INSERT INTO short_links (slug, kind, target_url, file_path, label, is_active)
+				VALUES (?, ?, ?, ?, ?, TRUE)
+				ON DUPLICATE KEY UPDATE
+					kind = VALUES(kind),
+					target_url = VALUES(target_url),
+					label = VALUES(label),
+					is_active = TRUE`,
+				[link.slug, link.kind, link.targetUrl, link.filePath, link.label],
+			);
 		}
 
 		await conn.commit();

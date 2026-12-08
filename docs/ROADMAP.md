@@ -35,7 +35,7 @@ flowchart LR
 | **Base** | **Día 1** | Análisis del plan, reglas de diseño/dominio y documentación oficial (`README`, `AGENTS`, `ARCHITECTURE`, `CHANGELOG`, `docs/`). | ✅ Completado |
 | **Hito 1** | **Fase 1** | `output: 'server'` en `astro.config.mjs`, `.env.example`, `storage/` en `.gitignore`, `database/schema.sql` (14 tablas), `src/server/db.ts`, Design System CSS y 3 layouts base. | ✅ Completado |
 | **Hito 1** | **Fase 2** | Sitio público Zero-JS (`/`, `/proyectos`, `/proyectos/[slug]` con `301` y Lightbox `popover`, `/sobre-mi`, `/cotizar`, `/404`, `/500`) + `dev-seed.mjs` con datos ficticios limpios. | ✅ Completado |
-| **Hito 1** | **Fase 3** | `POST /api/contacto` (anti-spam + PRG `303` + webhook opcional), `/media/[...path]` (anti *path traversal*) y módulo `/go/*` (`/go/cv`, `/go/contacto`, `/go/tarjeta`, `/go/[slug]`). | Cabeceras HTTP y pruebas adversariales de contacto/media en verde. |
+| **Hito 1** | **Fase 3** | `POST /api/contacto` (anti-spam + PRG `303` + webhook opcional), `/media/[...path]` (anti *path traversal*) y módulo `/go/*` (`/go/cv`, `/go/contacto`, `/go/tarjeta`, `/go/[slug]`). | ✅ Completado |
 | **Hito 1** | **Fase 4** | CLI `create-admin.mjs`, middleware OWASP, auth HMAC-SHA256 + `login_attempts` + CSRF, `/admin`, `/admin/consultas`, `/admin/configuracion` (CV PDF + `short_links`), `/admin/tecnologias` y CRUD `/admin/proyectos` con WebP. | Panel completo, tablas responsivas en móvil y suite adversarial en verde. |
 | **Hito 2** | **Fase 5** | `@octokit/app`, REST + GraphQL `nodes(ids:)`, `GET_LOCK`, `PORTFOLIO.md` → `.github/portfolio.md`, sync incremental WebP, `/admin/github` + `sync_logs` y estadísticas reales en `/sobre-mi`. | Sync idempotente validado bajo concurrencia y timeouts controlados. |
 

@@ -23,8 +23,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Vistas y componentes públicos Zero-JS:** `ProjectCard.astro`, `QuickContactForm.astro`, `GalleryLightbox.astro` (`popover="auto"`), `/`, `/proyectos`, `/proyectos/[slug]`, `/sobre-mi`, `/cotizar`, `/404` y `/500` con paleta oscura Cian Pizarra y estilos alineados a los mockups.
 - **Seeds y pruebas:** `database/seeds/dev-seed.mjs` con datos ficticios limpios e ilustraciones SVG en `public/demo/`, y `tests/phase2.public.test.ts` (XSS, slugs, SQLi, CTE real en MySQL 8.4.3 y auditoría Zero-JS/Tabs).
 
-### Planificado — Hito 1 (Lanzamiento a Producción: Fases 3 a 4)
-- **Fase 3 — Contacto On-Site, Media y `/go/*`:** Implementar `POST /api/contacto` (anti-spam + PRG `303` + alerta webhook `<= 3000 ms`), `/media/[...path]` y `/go/cv`, `/go/contacto`, `/go/tarjeta`, `/go/[slug]`.
+### Añadido — Fase 3 (Contacto On-Site, Media Seguro, `/go/*` y Singleton DB)
+- **Patrón Singleton en persistencia (`src/server/db.ts`):** Refactorizado a clase `Database` (`Database.getInstance()`) respaldada por `Symbol.for` en `globalThis` para compartir un único pool MySQL2 entre recargas HMR y peticiones SSR.
+- **Seguridad y repositorios (`src/server/security.ts`, `inquiries.repo.ts`, `short-links.repo.ts`):** Hash `ip_hash` con sal, tokens HMAC-SHA256 con ventana temporal (`>= 2.5 s` y `timingSafeEqual`), sanitización PRG anti *Open Redirect*, resolución canónica anti *path traversal* y symlinks, y escape vCard RFC 6350.
+- **Contacto On-Site (`POST /api/contacto`):** Honeypot `.sr-only`, timestamp firmado en `/` y `/cotizar`, rate-limit persistente en `contact_inquiries`, respuesta PRG `303` y webhook privado opcional no bloqueante (`<= 3000 ms`).
+- **Media y `/go/*`:** `/media/[...path]` inmutable; `/go/cv` (`no-cache`, `ETag`, `304`, `inline`/`attachment`, magic bytes `%PDF-`); `/go/contacto` (`.vcf`); `/go/tarjeta` (`MinimalCardLayout`, 0 KB JS, 5 botones `>= 52px`); `/go/[slug]` (`302` con conteo de clics).
+- **Seeds y pruebas adversariales:** `short_links` añadidos a `dev-seed.mjs` y suite completa `tests/phase3.contact-media-go.test.ts`.
+
+### Planificado — Hito 1 (Lanzamiento a Producción: Fase 4)
 - **Fase 4 — Seguridad y Panel `/admin/*`:** CLI `create-admin.mjs`, middleware OWASP, sesiones HMAC-SHA256, CSRF + `Origin`/`Host`, `login_attempts` y panel administrativo completo con galería WebP.
 
 ### Planificado — Hito 2 (Automatización GitHub App: Fase 5)

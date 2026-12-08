@@ -108,7 +108,8 @@ GITHUB_APP_PRIVATE_KEY_PATH=
 | **Base** | Día 1 | ✅ Completado | Configuración Astro SSR, análisis v2.1 y documentación oficial organizada. |
 | **Hito 1** | Fase 1 | ✅ Completado | `output: 'server'`, `.env.example`, `src/server/db.ts`, `settings.repo.ts`, Design System Cian Pizarra y 3 layouts base. |
 | **Hito 1** | Fase 2 | ✅ Completado | Sitio público Zero-JS (`/`, `/proyectos`, `/proyectos/[slug]`, `/sobre-mi`, `/cotizar`, `/404`, `/500`), Lucide SSR, Markdown seguro y `dev-seed.mjs`. |
-| **Hito 1** | Fases 3–4 | ⏳ Pendiente | `/go/*`, `/media/*`, `POST /api/contacto` y panel `/admin/*`. |
+| **Hito 1** | Fase 3 | ✅ Completado | Singleton `Database`, `POST /api/contacto` (anti-spam + PRG `303` + webhook), `/media/[...path]` y `/go/*`. |
+| **Hito 1** | Fase 4 | ⏳ Pendiente | Middleware OWASP, CLI `create-admin.mjs`, auth persistente y panel `/admin/*`. |
 | **Hito 2** | Fase 5 | ⏳ Pendiente | Motor de sincronización GitHub App (`@octokit/app`, `GET_LOCK`) y estadísticas reales en `/sobre-mi`. |
 
 Ver plan detallado, criterios de salida y decisiones técnicas en [docs/ROADMAP.md](./docs/ROADMAP.md).

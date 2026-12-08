@@ -23,7 +23,7 @@ export type AdvisoryLockResult<T> =
 	| { acquired: true; result: T }
 	| { acquired: false };
 
-let pool: Pool | null = null;
+const SINGLETON_KEY = Symbol.for('portfolio.database.singleton');
 
 // Lee variables desde process.env con respaldo en import.meta.env para runtime Astro SSR.
 function getEnv(key: string): string | undefined {
@@ -59,118 +59,170 @@ export function getDbConfig(): PoolOptions {
 	};
 }
 
-// Retorna el pool singleton lazy para reutilizar conexiones entre peticiones SSR.
+// Singleton global para gestionar un único pool de conexiones MySQL entre recargas HMR y SSR.
+export class Database {
+	private pool: Pool | null = null;
+
+	private constructor() {}
+
+	public static getInstance(): Database {
+		const globalScope = globalThis as Record<symbol, Database | undefined>;
+		if (!globalScope[SINGLETON_KEY]) {
+			globalScope[SINGLETON_KEY] = new Database();
+		}
+		return globalScope[SINGLETON_KEY];
+	}
+
+	public getPool(): Pool {
+		if (!this.pool) {
+			this.pool = mysql.createPool(getDbConfig());
+		}
+		return this.pool;
+	}
+
+	public async close(): Promise<void> {
+		if (this.pool) {
+			const activePool = this.pool;
+			this.pool = null;
+			await activePool.end();
+		}
+	}
+
+	public async query<T extends RowDataPacket[]>(
+		sql: string,
+		params: readonly unknown[] = [],
+		poolOverride?: DbPoolLike,
+	): Promise<T> {
+		const targetPool: DbPoolLike = poolOverride ?? this.getPool();
+		const [rows] = await targetPool.query<T>(sql, [...params]);
+		return rows;
+	}
+
+	public async execute(
+		sql: string,
+		params: readonly unknown[] = [],
+		poolOverride?: DbPoolLike,
+	): Promise<ResultSetHeader> {
+		const targetPool: DbPoolLike = poolOverride ?? this.getPool();
+		const [result] = await targetPool.query<ResultSetHeader>(sql, [...params]);
+		return result;
+	}
+
+	public async withTransaction<T>(
+		fn: (conn: DbConnectionLike) => Promise<T>,
+		poolOverride?: DbPoolLike,
+	): Promise<T> {
+		const targetPool: DbPoolLike = poolOverride ?? this.getPool();
+		const conn = await targetPool.getConnection();
+		try {
+			await conn.beginTransaction();
+			const result = await fn(conn);
+			await conn.commit();
+			return result;
+		} catch (error) {
+			try {
+				await conn.rollback();
+			} catch {
+				// Se preserva el error original de la transacción si rollback también falla.
+			}
+			throw error;
+		} finally {
+			conn.release();
+		}
+	}
+
+	public async withAdvisoryLock<T>(
+		lockName: string,
+		timeoutSeconds: number,
+		fn: (conn: DbConnectionLike) => Promise<T>,
+		poolOverride?: DbPoolLike,
+	): Promise<AdvisoryLockResult<T>> {
+		const trimmedLockName = lockName.trim();
+		if (trimmedLockName.length === 0 || trimmedLockName.length > 64) {
+			throw new RangeError('El nombre del lock debe tener entre 1 y 64 caracteres.');
+		}
+		if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 0) {
+			throw new RangeError('El timeout del lock debe ser un entero mayor o igual a 0.');
+		}
+
+		const targetPool: DbPoolLike = poolOverride ?? this.getPool();
+		const conn = await targetPool.getConnection();
+		let acquired = false;
+
+		try {
+			const [rows] = await conn.query<RowDataPacket[]>(
+				'SELECT GET_LOCK(?, ?) AS lock_acquired',
+				[trimmedLockName, timeoutSeconds],
+			);
+			acquired = Number(rows[0]?.lock_acquired) === 1;
+			if (!acquired) {
+				return { acquired: false };
+			}
+
+			const result = await fn(conn);
+			return { acquired: true, result };
+		} finally {
+			if (acquired) {
+				try {
+					await conn.query('SELECT RELEASE_LOCK(?)', [trimmedLockName]);
+				} catch {
+					// Evita ocultar excepciones del bloque principal al liberar el lock.
+				}
+			}
+			conn.release();
+		}
+	}
+
+	public async ping(poolOverride?: DbPoolLike): Promise<boolean> {
+		try {
+			const rows = await this.query<RowDataPacket[]>('SELECT 1 AS ok', [], poolOverride);
+			return Number(rows[0]?.ok) === 1;
+		} catch {
+			return false;
+		}
+	}
+}
+
 export function getPool(): Pool {
-	if (!pool) {
-		pool = mysql.createPool(getDbConfig());
-	}
-	return pool;
+	return Database.getInstance().getPool();
 }
 
-// Cierra el pool activo (útil en pruebas o apagado controlado del servidor).
 export async function closePool(): Promise<void> {
-	if (pool) {
-		const activePool = pool;
-		pool = null;
-		await activePool.end();
-	}
+	return Database.getInstance().close();
 }
 
-// Ejecuta una consulta SELECT parametrizada sobre el pool.
 export async function query<T extends RowDataPacket[]>(
 	sql: string,
 	params: readonly unknown[] = [],
 	poolOverride?: DbPoolLike,
 ): Promise<T> {
-	const targetPool: DbPoolLike = poolOverride ?? getPool();
-	const [rows] = await targetPool.query<T>(sql, [...params]);
-	return rows;
+	return Database.getInstance().query<T>(sql, params, poolOverride);
 }
 
-// Ejecuta una sentencia de escritura parametrizada (INSERT, UPDATE, DELETE) sobre el pool.
 export async function execute(
 	sql: string,
 	params: readonly unknown[] = [],
 	poolOverride?: DbPoolLike,
 ): Promise<ResultSetHeader> {
-	const targetPool: DbPoolLike = poolOverride ?? getPool();
-	const [result] = await targetPool.query<ResultSetHeader>(sql, [...params]);
-	return result;
+	return Database.getInstance().execute(sql, params, poolOverride);
 }
 
-// Ejecuta operaciones compuestas en una transacción explícita con ROLLBACK garantizado ante error.
 export async function withTransaction<T>(
 	fn: (conn: DbConnectionLike) => Promise<T>,
 	poolOverride?: DbPoolLike,
 ): Promise<T> {
-	const targetPool: DbPoolLike = poolOverride ?? getPool();
-	const conn = await targetPool.getConnection();
-	try {
-		await conn.beginTransaction();
-		const result = await fn(conn);
-		await conn.commit();
-		return result;
-	} catch (error) {
-		try {
-			await conn.rollback();
-		} catch {
-			// Se preserva el error original de la transacción si rollback también falla.
-		}
-		throw error;
-	} finally {
-		conn.release();
-	}
+	return Database.getInstance().withTransaction(fn, poolOverride);
 }
 
-// Serializa tareas críticas (como GitHub Sync) con MySQL GET_LOCK en una conexión dedicada.
 export async function withAdvisoryLock<T>(
 	lockName: string,
 	timeoutSeconds: number,
 	fn: (conn: DbConnectionLike) => Promise<T>,
 	poolOverride?: DbPoolLike,
 ): Promise<AdvisoryLockResult<T>> {
-	const trimmedLockName = lockName.trim();
-	if (trimmedLockName.length === 0 || trimmedLockName.length > 64) {
-		throw new RangeError('El nombre del lock debe tener entre 1 y 64 caracteres.');
-	}
-	if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 0) {
-		throw new RangeError('El timeout del lock debe ser un entero mayor o igual a 0.');
-	}
-
-	const targetPool: DbPoolLike = poolOverride ?? getPool();
-	const conn = await targetPool.getConnection();
-	let acquired = false;
-
-	try {
-		const [rows] = await conn.query<RowDataPacket[]>(
-			'SELECT GET_LOCK(?, ?) AS lock_acquired',
-			[trimmedLockName, timeoutSeconds],
-		);
-		acquired = Number(rows[0]?.lock_acquired) === 1;
-		if (!acquired) {
-			return { acquired: false };
-		}
-
-		const result = await fn(conn);
-		return { acquired: true, result };
-	} finally {
-		if (acquired) {
-			try {
-				await conn.query('SELECT RELEASE_LOCK(?)', [trimmedLockName]);
-			} catch {
-				// Evita ocultar excepciones del bloque principal al liberar el lock.
-			}
-		}
-		conn.release();
-	}
+	return Database.getInstance().withAdvisoryLock(lockName, timeoutSeconds, fn, poolOverride);
 }
 
-// Verifica conectividad básica con MySQL sin exponer credenciales.
 export async function pingDatabase(poolOverride?: DbPoolLike): Promise<boolean> {
-	try {
-		const rows = await query<RowDataPacket[]>('SELECT 1 AS ok', [], poolOverride);
-		return Number(rows[0]?.ok) === 1;
-	} catch {
-		return false;
-	}
+	return Database.getInstance().ping(poolOverride);
 }

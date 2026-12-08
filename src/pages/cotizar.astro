@@ -2,6 +2,7 @@
 import { Mail, MessageCircle, Phone, Send } from '@lucide/astro';
 import PublicLayout from '../layouts/PublicLayout.astro';
 import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
+import { createSignedFormToken } from '../server/security';
 
 const settings = await getSiteSettingsSafe();
 const whatsappUrl = buildWhatsAppUrl(
@@ -11,7 +12,22 @@ const whatsappUrl = buildWhatsAppUrl(
 
 const sent = Astro.url.searchParams.get('enviado') === '1';
 const errorCode = Astro.url.searchParams.get('error');
-const startedAt = String(Date.now());
+const formToken = createSignedFormToken();
+
+const ERROR_MESSAGES: Record<string, string> = {
+	datos_invalidos:
+		'Verifica que tu nombre, canal, dato de contacto y descripción estén completos y sean válidos.',
+	tiempo_invalido:
+		'Por seguridad, espera unos segundos antes de enviar o recarga la página e inténtalo nuevamente.',
+	limite_envios:
+		'Has realizado varios envíos recientes. Por favor espera unos minutos o escríbeme por WhatsApp.',
+	error_servidor:
+		'Ocurrió un inconveniente temporal al guardar tu solicitud. Intenta nuevamente en un momento.',
+};
+
+const errorText = errorCode
+	? (ERROR_MESSAGES[errorCode] ?? 'No pudimos procesar tu solicitud. Inténtalo nuevamente.')
+	: null;
 
 const projectTypeOptions = [
 	'Sistema de Gestión / Inventario',
@@ -61,17 +77,16 @@ const faqs = [
 				</p>
 			)}
 
-			{errorCode && (
+			{errorText && (
 				<p class="alert alert-error" role="alert">
-					No pudimos procesar tu solicitud ({errorCode}). Verifica los campos obligatorios e
-					inténtalo nuevamente.
+					{errorText}
 				</p>
 			)}
 
 			<div class="quote-grid" style="margin-top: 1.5rem;">
 				<form class="quote-form-card form-stack" method="POST" action="/api/contacto">
 					<input type="hidden" name="return_to" value="/cotizar" />
-					<input type="hidden" name="form_started_at" value={startedAt} />
+					<input type="hidden" name="form_token" value={formToken} />
 
 					<div class="sr-only" aria-hidden="true">
 						<label for="quote-website-url">Si eres una persona, deja este campo vacío</label>

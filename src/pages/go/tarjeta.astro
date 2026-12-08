@@ -1,0 +1,77 @@
+---
+import { Globe, Mail, MessageCircle, Phone, UserPlus } from '@lucide/astro';
+import MinimalCardLayout from '../../layouts/MinimalCardLayout.astro';
+import { buildWhatsAppUrl, getSiteSettingsSafe } from '../../server/repositories/settings.repo';
+import { incrementShortLinkClicksBySlug } from '../../server/repositories/short-links.repo';
+
+const settings = await getSiteSettingsSafe();
+try {
+	await incrementShortLinkClicksBySlug('tarjeta');
+} catch {
+	// No degradar la tarjeta digital si el contador falla.
+}
+
+const whatsappUrl = buildWhatsAppUrl(
+	settings.contactWhatsapp,
+	'Hola Vicente, llegué desde tu tarjeta digital y quiero conversar contigo.',
+);
+
+const cleanPhone = settings.contactPhone.replace(/[^\d+]/g, '');
+const phoneHref = cleanPhone ? `tel:${cleanPhone}` : '/cotizar';
+const emailHref = settings.contactEmail ? `mailto:${settings.contactEmail}` : '/cotizar';
+
+const initials = settings.contactName
+	.split(/\s+/)
+	.filter(Boolean)
+	.slice(0, 2)
+	.map((part) => part[0]?.toUpperCase() ?? '')
+	.join('') || 'VF';
+---
+
+<MinimalCardLayout
+	title={`${settings.contactName} — Tarjeta de Contacto`}
+	description={`Acceso directo a llamadas, WhatsApp, correo, vCard y portafolio de ${settings.contactName}.`}
+	noindex={true}
+>
+	<article class="card-elevated" style="text-align: center;">
+		<div class="portrait-monogram" style="margin: 0 auto 1rem;" aria-hidden="true">
+			{initials}
+		</div>
+		<span class="eyebrow">TARJETA DIGITAL</span>
+		<h1 class="title-3d" style="font-size: clamp(1.75rem, 5vw, 2.35rem);">{settings.contactName}</h1>
+		<p style="margin-inline: auto; margin-bottom: 0.25rem;">{settings.contactTitle}</p>
+		<p class="form-hint" style="margin-bottom: 1.5rem;">{settings.contactLocation}</p>
+
+		<nav class="form-stack" aria-label="Acciones rápidas de contacto">
+			<a class="btn btn-primary btn-card-lg" href={phoneHref}>
+				<Phone size={20} aria-hidden="true" />
+				<span>Llamar ahora</span>
+			</a>
+
+			<a
+				class="btn btn-secondary btn-card-lg"
+				href={whatsappUrl ?? '/cotizar'}
+				target={whatsappUrl ? '_blank' : undefined}
+				rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+			>
+				<MessageCircle size={20} aria-hidden="true" />
+				<span>Escribir por WhatsApp</span>
+			</a>
+
+			<a class="btn btn-secondary btn-card-lg" href={emailHref}>
+				<Mail size={20} aria-hidden="true" />
+				<span>Enviar correo</span>
+			</a>
+
+			<a class="btn btn-secondary btn-card-lg" href="/go/contacto">
+				<UserPlus size={20} aria-hidden="true" />
+				<span>Guardar contacto (.vcf)</span>
+			</a>
+
+			<a class="btn btn-ghost btn-card-lg" href="/">
+				<Globe size={20} aria-hidden="true" />
+				<span>Ver portafolio</span>
+			</a>
+		</nav>
+	</article>
+</MinimalCardLayout>

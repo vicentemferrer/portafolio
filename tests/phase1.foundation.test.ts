@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+	Database,
 	withAdvisoryLock,
 	withTransaction,
 	type DbConnectionLike,
@@ -154,6 +155,18 @@ describe('Capa MySQL (src/server/db.ts)', () => {
 		await expect(withAdvisoryLock('sync_lock', -1, async () => 'x', pool)).rejects.toThrow(
 			RangeError,
 		);
+	});
+
+	it('Database implementa patrón Singleton global compartiendo una única instancia y pool', async () => {
+		const instanceA = Database.getInstance();
+		const instanceB = Database.getInstance();
+
+		expect(instanceA).toBe(instanceB);
+		const poolA = instanceA.getPool();
+		const poolB = instanceB.getPool();
+		expect(poolA).toBe(poolB);
+
+		await instanceA.close();
 	});
 });
 
