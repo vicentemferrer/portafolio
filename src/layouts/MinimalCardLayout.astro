@@ -1,0 +1,38 @@
+---
+import '../styles/tokens.css';
+import '../styles/base.css';
+import '../styles/components.css';
+
+interface Props {
+	title: string;
+	description?: string;
+	noindex?: boolean;
+}
+
+const {
+	title,
+	description = 'Acceso rápido y contacto directo con Vicente Ferrer.',
+	noindex = false,
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		{noindex && <meta name="robots" content="noindex, nofollow" />}
+	</head>
+	<body>
+		<a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+		<main id="contenido-principal" class="minimal-card-shell">
+			<div class="minimal-card-container">
+				<slot />
+			</div>
+		</main>
+	</body>
+</html>

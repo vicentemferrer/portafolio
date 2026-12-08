@@ -1,0 +1,119 @@
+---
+import { Send } from '@lucide/astro';
+import { createSignedFormToken } from '../../server/security';
+
+interface Props {
+	returnTo?: string;
+	sent?: boolean;
+	errorCode?: string | null;
+}
+
+const { returnTo = '/', sent = false, errorCode = null } = Astro.props;
+const formToken = createSignedFormToken();
+
+const ERROR_MESSAGES: Record<string, string> = {
+	datos_invalidos: 'Revisa que tu nombre, dato de contacto y mensaje estén completos y válidos.',
+	tiempo_invalido:
+		'Por seguridad, espera unos segundos antes de enviar o recarga la página e inténtalo de nuevo.',
+	limite_envios:
+		'Has realizado varios envíos recientes. Por favor espera unos minutos o contáctame por WhatsApp.',
+	error_servidor:
+		'Ocurrió un inconveniente temporal al guardar tu consulta. Inténtalo nuevamente en un momento.',
+};
+
+const errorText = errorCode
+	? (ERROR_MESSAGES[errorCode] ?? 'No se pudo enviar la consulta. Inténtalo nuevamente.')
+	: null;
+---
+
+<div class="card">
+	<h3>Contacto rápido</h3>
+	<p>Déjame tu mensaje y el canal por el que prefieres conversar.</p>
+
+	{sent && (
+		<p class="alert alert-status" role="status">
+			Tu consulta fue recibida correctamente. Te responderé a la brevedad.
+		</p>
+	)}
+
+	{errorText && (
+		<p class="alert alert-error" role="alert">
+			{errorText}
+		</p>
+	)}
+
+	<form class="form-stack" method="POST" action="/api/contacto">
+		<input type="hidden" name="return_to" value={returnTo} />
+		<input type="hidden" name="form_token" value={formToken} />
+
+		<div class="sr-only" aria-hidden="true">
+			<label for="quick-website-url">Si eres una persona, deja este campo vacío</label>
+			<input
+				id="quick-website-url"
+				type="text"
+				name="website_url"
+				tabindex="-1"
+				autocomplete="off"
+			/>
+		</div>
+
+		<div class="form-field">
+			<label for="quick-name">Tu nombre</label>
+			<input
+				id="quick-name"
+				class="input"
+				type="text"
+				name="name"
+				required
+				minlength="2"
+				maxlength="120"
+				autocomplete="name"
+				placeholder="Ej: Andrea Muñoz"
+			/>
+		</div>
+
+		<div class="contact-channel-grid">
+			<div class="form-field">
+				<label for="quick-channel">¿Cómo te contacto?</label>
+				<select id="quick-channel" class="select" name="contact_channel" required>
+					<option value="whatsapp">WhatsApp</option>
+					<option value="phone">Teléfono</option>
+					<option value="email">Correo electrónico</option>
+				</select>
+			</div>
+
+			<div class="form-field">
+				<label for="quick-info">Tu teléfono o correo</label>
+				<input
+					id="quick-info"
+					class="input"
+					type="text"
+					name="contact_info"
+					required
+					minlength="3"
+					maxlength="190"
+					placeholder="Ej: +56 9 1234 5678"
+				/>
+			</div>
+		</div>
+
+		<div class="form-field">
+			<label for="quick-message">¿Qué necesitas resolver?</label>
+			<textarea
+				id="quick-message"
+				class="textarea"
+				name="message"
+				rows="3"
+				required
+				minlength="5"
+				maxlength="2500"
+				placeholder="Cuéntame brevemente tu proyecto o consulta..."
+			></textarea>
+		</div>
+
+		<button class="btn btn-primary" type="submit">
+			<Send size={18} aria-hidden="true" />
+			<span>Enviar consulta</span>
+		</button>
+	</form>
+</div>

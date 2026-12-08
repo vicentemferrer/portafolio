@@ -31,18 +31,18 @@
 ├── /media/[...path]                # Servicio seguro de imágenes WebP desde storage externo
 ├── /api/contacto                   # [POST] Recepción anti-spam -> PRG 303 + alerta webhook opcional
 │
-├── /admin                          # Panel privado (cookie HMAC-SHA256 + CSRF; sin registro público)
-│   ├── /admin/login                # [GET, POST] Login con bloqueo persistente (login_attempts)
-│   ├── /admin/logout               # [POST] Cierre de sesión
-│   ├── /admin                      # Dashboard KPI (repos, proyectos, consultas nuevas, último sync)
-│   ├── /admin/github               # Espejo de repos, toggles de estadísticas, sync global/unitario y logs
-│   │   └── /admin/github/sync      # [POST] Sincronización protegida por MySQL GET_LOCK
-│   ├── /admin/proyectos            # Listado unificado (github, contribution, manual) y orden
-│   │   ├── /admin/proyectos/nuevo  # [GET, POST] Alta manual o colaboración
-│   │   └── /admin/proyectos/[id]   # [GET, POST] Edición editorial, slug 301, testimonio y galería WebP
-│   ├── /admin/tecnologias          # Catálogo technologies + toggle is_hidden
-│   ├── /admin/consultas            # Bandeja on-site (estados, notas, 1-clic WhatsApp / mailto)
-│   └── /admin/configuracion        # site_settings, carga de PDF del CV y CRUD de short_links
+├── /login                              # [GET, POST] Login con bloqueo persistente (login_attempts)
+├── /logout                             # [POST] Cierre de sesión protegido (CSRF + Origin)
+├── /dashboard                          # Panel privado (cookie HMAC-SHA256 + CSRF; sin registro público)
+│   ├── /dashboard                      # Dashboard KPI (repos, proyectos, consultas nuevas, último sync)
+│   ├── /dashboard/github               # Espejo de repos, toggles de estadísticas, sync global/unitario y logs
+│   │   └── /dashboard/github/sync      # [POST] Sincronización protegida por MySQL GET_LOCK
+│   ├── /dashboard/projects             # Listado unificado (github, contribution, manual) y orden
+│   │   ├── /dashboard/projects/new     # [GET, POST] Alta manual o colaboración
+│   │   └── /dashboard/projects/[id]    # [GET, POST] Edición editorial, slug 301, testimonio y galería WebP
+│   ├── /dashboard/technologies         # Catálogo technologies + toggle is_hidden
+│   ├── /dashboard/inquiries            # Bandeja on-site (estados, notas, 1-clic WhatsApp / mailto)
+│   └── /dashboard/settings             # site_settings, carga de PDF del CV y CRUD de short_links
 │
 └── Errores Globales
     ├── /404                        # Página no encontrada amigable en español
@@ -66,8 +66,9 @@
 | `/go/[slug]` | `GET` | Redirect | Público | Incrementa `short_links.clicks` y responde **`302`** (nunca `301`). |
 | `/media/[...path]` | `GET` | Binario | Público | Storage externo validado contra *path traversal*. `Cache-Control: public, max-age=31536000, immutable`. |
 | `/api/contacto` | `POST` | Redirect | Público | Honeypot + timestamp firmado + `ip_hash` rate-limit → `contact_inquiries` → webhook (`<= 3000 ms`) → **`303 See Other`**. |
-| `/admin/login` | `GET`, `POST` | `MinimalCardLayout` | Público | Argon2id + `login_attempts` (5 fallos) + cookie HMAC-SHA256. |
-| `/admin/*` | `GET`, `POST` | `AdminLayout` | Sesión Admin | Protegido por `src/middleware.ts`, token CSRF por sesión y validación `Origin`/`Host`. |
+| `/login` | `GET`, `POST` | `MinimalCardLayout` | Público | Argon2id + `login_attempts` (5 fallos) + cookie HMAC-SHA256. |
+| `/logout` | `POST` | Redirect | Sesión Admin | Protegido por `src/middleware.ts` (`CSRF` + `Origin`/`Host`) → `303 /login`. |
+| `/dashboard/*` | `GET`, `POST` | `AdminLayout` | Sesión Admin | Protegido por `src/middleware.ts`, token CSRF por sesión y validación `Origin`/`Host`. |
 
 ---
 
@@ -92,4 +93,4 @@
 - **Sobre Mí (`/sobre-mi`):** Foto, biografía directa, enlaces `/go/cv` y `/go/whatsapp`, proceso numerado `<ol>` en 4 pasos y tarjetas de lenguajes reales clicables **solo** si `published_projects_count > 0`.
 - **Cotizar (`/cotizar`):** Checkboxes tipo tarjeta (`>= 48px`), descripción con `<label>` visible, campos alineados a `contact_inquiries` (`name`, `contact_channel`, `contact_info`), anti-spam invisible, caja de contacto directo y FAQ en `<details>`.
 - **Tarjeta (`/go/tarjeta`):** 5 botones de ancho completo (`>= 52px`): Llamar (`tel:`), WhatsApp, Correo (`mailto:`), Guardar contacto (`/go/contacto`) y Ver portafolio (`/`).
-- **Panel Admin (`/admin/*`):** Vistas de resumen, GitHub Sync, proyectos (con `sync_mode`, slugs `301` y galería WebP), tecnologías (`is_hidden`), consultas on-site (con botones 1-clic WhatsApp/`mailto:`) y configuración (CV PDF + `short_links`).
+- **Panel Admin (`/dashboard/*`):** Vistas de resumen, GitHub Sync, proyectos (con `sync_mode`, slugs `301` y galería WebP), tecnologías (`is_hidden`), consultas on-site (con botones 1-clic WhatsApp/`mailto:`) y configuración (CV PDF + `short_links`).

@@ -1,0 +1,197 @@
+---
+import { Plus, Save } from '@lucide/astro';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import type { TechnologyKind } from '../../server/repositories/projects.repo';
+import {
+	listAllTechnologies,
+	listRepositoryLanguagesSummary,
+	setLanguageHidden,
+	upsertTechnology,
+} from '../../server/repositories/technologies.repo';
+
+let errorMessage: string | null = null;
+let statusMessage: string | null = null;
+
+if (Astro.request.method === 'POST') {
+	const formData = await Astro.request.formData();
+	const action = formData.get('action')?.toString() ?? '';
+
+	try {
+		if (action === 'upsert_tech') {
+			const idRaw = Number.parseInt(formData.get('id')?.toString() ?? '0', 10);
+			await upsertTechnology({
+				id: idRaw > 0 ? idRaw : undefined,
+				name: formData.get('name')?.toString() ?? '',
+				slug: formData.get('slug')?.toString() ?? '',
+				kind: (formData.get('kind')?.toString() ?? 'tool') as TechnologyKind,
+				colorHex: formData.get('color_hex')?.toString() ?? null,
+			});
+			return Astro.redirect('/dashboard/technologies?ok=tech', 303);
+		}
+
+		if (action === 'toggle_language_hidden') {
+			const language = formData.get('language')?.toString() ?? '';
+			const nextHidden = formData.get('next_hidden') === '1';
+			await setLanguageHidden(language, nextHidden);
+			return Astro.redirect('/dashboard/technologies?ok=lang', 303);
+		}
+	} catch (error) {
+		errorMessage =
+			error instanceof Error ? error.message : 'No se pudo actualizar la tecnología.';
+	}
+}
+
+const okCode = Astro.url.searchParams.get('ok');
+if (okCode === 'tech') {
+	statusMessage = 'Tecnología guardada correctamente.';
+} else if (okCode === 'lang') {
+	statusMessage = 'Visibilidad del lenguaje actualizada para /sobre-mi.';
+}
+
+const [technologies, repoLanguages] = await Promise.all([
+	listAllTechnologies(),
+	listRepositoryLanguagesSummary(),
+]);
+---
+
+<AdminLayout
+	title="Tecnologías"
+	activeSection="tecnologias"
+	newInquiriesCount={Astro.locals.newInquiriesCount}
+	statusMessage={statusMessage}
+	errorMessage={errorMessage}
+	csrfToken={Astro.locals.csrfToken}
+	adminEmail={Astro.locals.adminUser?.email}
+>
+	<div class="admin-page-header">
+		<div>
+			<span class="eyebrow">ADMINISTRACIÓN // CATÁLOGO Y LENGUAJES</span>
+			<h1 class="title-3d">Tecnologías</h1>
+		</div>
+	</div>
+
+	<div class="form-stack">
+		<section class="card" aria-labelledby="nueva-tech-titulo">
+			<h2 id="nueva-tech-titulo">Agregar o actualizar tecnología</h2>
+			<form class="form-stack" method="POST" action="/dashboard/technologies">
+				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+				<input type="hidden" name="action" value="upsert_tech" />
+
+				<div class="admin-form-grid">
+					<div class="form-field">
+						<label for="tech-name">Nombre</label>
+						<input id="tech-name" class="input" type="text" name="name" required placeholder="Ej: Astro" />
+					</div>
+
+					<div class="form-field">
+						<label for="tech-slug">Slug</label>
+						<input id="tech-slug" class="input" type="text" name="slug" required placeholder="Ej: astro" />
+					</div>
+
+					<div class="form-field">
+						<label for="tech-kind">Tipo</label>
+						<select id="tech-kind" class="select" name="kind">
+							<option value="language">Lenguaje</option>
+							<option value="framework">Framework</option>
+							<option value="database">Base de datos</option>
+							<option value="platform">Plataforma</option>
+							<option value="tool">Herramienta</option>
+						</select>
+					</div>
+
+					<div class="form-field">
+						<label for="tech-color">Color hexadecimal (#RRGGBB)</label>
+						<input id="tech-color" class="input" type="text" name="color_hex" placeholder="#00E5FF" />
+					</div>
+				</div>
+
+				<div>
+					<button class="btn btn-primary" type="submit">
+						<Plus size={18} aria-hidden="true" />
+						<span>Guardar tecnología</span>
+					</button>
+				</div>
+			</form>
+		</section>
+
+		<section class="card" aria-labelledby="catalogo-tech-titulo">
+			<h2 id="catalogo-tech-titulo">Catálogo registrado ({technologies.length})</h2>
+			<div class="admin-table-wrap">
+				<table class="admin-table">
+					<thead>
+						<tr>
+							<th>Nombre</th>
+							<th>Slug</th>
+							<th>Tipo</th>
+							<th>Color</th>
+						</tr>
+					</thead>
+					<tbody>
+						{technologies.map((tech) => (
+							<tr>
+								<td data-label="Nombre"><strong>{tech.name}</strong></td>
+								<td data-label="Slug"><code>{tech.slug}</code></td>
+								<td data-label="Tipo"><span class="badge">{tech.kind}</span></td>
+								<td data-label="Color">{tech.colorHex ?? 'Por defecto'}</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
+		</section>
+
+		<section class="card" aria-labelledby="lenguajes-detectados-titulo">
+			<h2 id="lenguajes-detectados-titulo">Lenguajes detectados en repositorios (/sobre-mi)</h2>
+			<p>Oculta lenguajes auxiliares para mantener limpias las métricas públicas en /sobre-mi.</p>
+
+			{repoLanguages.length === 0 ? (
+				<p class="form-hint">No hay lenguajes registrados en repository_languages.</p>
+			) : (
+				<div class="admin-table-wrap">
+					<table class="admin-table">
+						<thead>
+							<tr>
+								<th>Lenguaje</th>
+								<th>Repos</th>
+								<th>Bytes totales</th>
+								<th>Estado público</th>
+								<th>Acción</th>
+							</tr>
+						</thead>
+						<tbody>
+							{repoLanguages.map((lang) => (
+								<tr>
+									<td data-label="Lenguaje">
+										<strong>{lang.language}</strong>
+										{lang.technologyName && (
+											<div class="form-hint">Mapeado a {lang.technologyName}</div>
+										)}
+									</td>
+									<td data-label="Repos">{lang.reposCount}</td>
+									<td data-label="Bytes">{lang.totalBytes.toLocaleString('es-CL')}</td>
+									<td data-label="Estado público">
+										<span class={lang.isHidden ? 'badge badge-warning' : 'badge badge-success'}>
+											{lang.isHidden ? 'Oculto' : 'Visible'}
+										</span>
+									</td>
+									<td data-label="Acción">
+										<form method="POST" action="/dashboard/technologies">
+											<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+											<input type="hidden" name="action" value="toggle_language_hidden" />
+											<input type="hidden" name="language" value={lang.language} />
+											<input type="hidden" name="next_hidden" value={lang.isHidden ? '0' : '1'} />
+											<button class="btn btn-secondary" type="submit">
+												<Save size={16} aria-hidden="true" />
+												<span>{lang.isHidden ? 'Mostrar' : 'Ocultar'}</span>
+											</button>
+										</form>
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			)}
+		</section>
+	</div>
+</AdminLayout>

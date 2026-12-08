@@ -1,0 +1,420 @@
+---
+import { ArrowLeft, Eye, ImagePlus, Save, Trash } from '@lucide/astro';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { parseAdminProjectFormData } from '../../../server/admin-project-form';
+import {
+	deleteStorageFileIfExists,
+	saveProjectImageUpload,
+} from '../../../server/media';
+import {
+	addProjectMediaItem,
+	deleteProjectMediaItem,
+	getAdminProjectById,
+	updateAdminProject,
+	updateProjectCoverImage,
+} from '../../../server/repositories/projects.repo';
+import { listAllTechnologies } from '../../../server/repositories/technologies.repo';
+
+const projectId = Number.parseInt(Astro.params.id ?? '0', 10);
+if (!Number.isInteger(projectId) || projectId <= 0) {
+	return Astro.redirect('/dashboard/projects', 302);
+}
+
+let project = await getAdminProjectById(projectId);
+if (!project) {
+	Astro.response.status = 404;
+}
+
+let errorMessage: string | null = null;
+let statusMessage: string | null = null;
+
+if (project && Astro.request.method === 'POST') {
+	const formData = await Astro.request.formData();
+	const action = formData.get('action')?.toString() ?? 'update_project';
+
+	try {
+		if (action === 'update_project') {
+			const input = parseAdminProjectFormData(formData);
+			await updateAdminProject(projectId, input);
+			return Astro.redirect(`/dashboard/projects/${projectId}?ok=guardado`, 303);
+		}
+
+		if (action === 'upload_cover') {
+			const file = formData.get('cover_file');
+			if (!(file instanceof File)) {
+				throw new Error('Selecciona una imagen válida para la portada.');
+			}
+			const saved = await saveProjectImageUpload(file, {
+				prefix: `${project.slug}-cover`,
+			});
+			const previousCover = project.coverImagePath;
+			await updateProjectCoverImage(projectId, saved.publicUrl);
+			if (previousCover && previousCover.startsWith('/media/')) {
+				await deleteStorageFileIfExists('media', previousCover);
+			}
+			return Astro.redirect(`/dashboard/projects/${projectId}?ok=cover`, 303);
+		}
+
+		if (action === 'upload_media') {
+			const file = formData.get('media_file');
+			if (!(file instanceof File)) {
+				throw new Error('Selecciona una imagen válida para la galería.');
+			}
+			const altText = (formData.get('alt_text')?.toString() ?? '').trim();
+			if (!altText) {
+				throw new Error('El texto alternativo (alt) es obligatorio para accesibilidad.');
+			}
+			const caption = (formData.get('caption')?.toString() ?? '').trim() || null;
+			const displayOrder = Number.parseInt(
+				formData.get('media_order')?.toString() ?? '0',
+				10,
+			);
+			const saved = await saveProjectImageUpload(file, {
+				prefix: `${project.slug}-gal`,
+			});
+			await addProjectMediaItem(projectId, {
+				filePath: saved.publicUrl,
+				altText,
+				caption,
+				displayOrder: Number.isInteger(displayOrder) ? displayOrder : 0,
+			});
+			return Astro.redirect(`/dashboard/projects/${projectId}?ok=media`, 303);
+		}
+
+		if (action === 'delete_media') {
+			const mediaId = Number.parseInt(formData.get('media_id')?.toString() ?? '0', 10);
+			if (mediaId > 0) {
+				const removedPath = await deleteProjectMediaItem(projectId, mediaId);
+				if (removedPath && removedPath.startsWith('/media/')) {
+					await deleteStorageFileIfExists('media', removedPath);
+				}
+			}
+			return Astro.redirect(`/dashboard/projects/${projectId}?ok=media_del`, 303);
+		}
+	} catch (error) {
+		errorMessage =
+			error instanceof Error ? error.message : 'No se pudo procesar la operación.';
+	}
+
+	project = await getAdminProjectById(projectId);
+}
+
+const okCode = Astro.url.searchParams.get('ok');
+if (okCode === 'creado') {
+	statusMessage = 'Proyecto creado correctamente.';
+} else if (okCode === 'guardado') {
+	statusMessage = 'Cambios guardados (cualquier cambio de slug generó redirección 301).';
+} else if (okCode === 'cover') {
+	statusMessage = 'Portada convertida a WebP y actualizada.';
+} else if (okCode === 'media') {
+	statusMessage = 'Captura agregada a la galería en formato WebP.';
+} else if (okCode === 'media_del') {
+	statusMessage = 'Captura eliminada de la galería y del almacenamiento.';
+}
+
+const technologies = await listAllTechnologies();
+const selectedTechIds = new Set(project?.technologies.map((t) => t.id) ?? []);
+---
+
+<AdminLayout
+	title={project ? `Editar: ${project.title}` : 'Proyecto no encontrado'}
+	activeSection="proyectos"
+	newInquiriesCount={Astro.locals.newInquiriesCount}
+	statusMessage={statusMessage}
+	errorMessage={errorMessage}
+	csrfToken={Astro.locals.csrfToken}
+	adminEmail={Astro.locals.adminUser?.email}
+>
+	{!project ? (
+		<div class="card">
+			<h1>Proyecto no encontrado</h1>
+			<a class="btn btn-primary" href="/dashboard/projects">Volver a Proyectos</a>
+		</div>
+	) : (
+		<div class="form-stack">
+			<div class="admin-page-header">
+				<div>
+					<a class="breadcrumb" href="/dashboard/projects">
+						<ArrowLeft size={16} aria-hidden="true" />
+						<span>Volver a Proyectos</span>
+					</a>
+					<h1 class="title-3d">{project.title}</h1>
+				</div>
+
+				<a
+					class="btn btn-secondary"
+					href={`/proyectos/${project.slug}${project.isPublished ? '' : '?preview=1'}`}
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					<Eye size={18} aria-hidden="true" />
+					<span>{project.isPublished ? 'Ver publicado' : 'Ver vista previa (?preview=1)'}</span>
+				</a>
+			</div>
+
+			<form class="card form-stack" method="POST" action={`/dashboard/projects/${project.id}`}>
+				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+				<input type="hidden" name="action" value="update_project" />
+
+				<h2>Datos editoriales y SEO</h2>
+				<div class="admin-form-grid">
+					<div class="form-field">
+						<label for="ed-title">Título</label>
+						<input id="ed-title" class="input" type="text" name="title" required value={project.title} />
+					</div>
+
+					<div class="form-field">
+						<label for="ed-slug">Slug URL (cambio seguro con 301)</label>
+						<input id="ed-slug" class="input" type="text" name="slug" required value={project.slug} />
+					</div>
+
+					<div class="form-field">
+						<label for="ed-source">Origen</label>
+						<select id="ed-source" class="select" name="source_type">
+							<option value="github" selected={project.sourceType === 'github'}>GitHub</option>
+							<option value="contribution" selected={project.sourceType === 'contribution'}>
+								Colaboración
+							</option>
+							<option value="manual" selected={project.sourceType === 'manual'}>Manual</option>
+						</select>
+					</div>
+
+					<div class="form-field">
+						<label for="ed-sync">Modo de sincronización</label>
+						<select id="ed-sync" class="select" name="sync_mode">
+							<option value="auto" selected={project.syncMode === 'auto'}>
+								auto (GitHub actualiza campos)
+							</option>
+							<option value="manual_override" selected={project.syncMode === 'manual_override'}>
+								manual_override (Protegido frente a sync)
+							</option>
+						</select>
+					</div>
+
+					<div class="form-field">
+						<label for="ed-category">Categoría</label>
+						<input id="ed-category" class="input" type="text" name="category" required value={project.category} />
+					</div>
+
+					<div class="form-field">
+						<label for="ed-status">Estado</label>
+						<select id="ed-status" class="select" name="status">
+							<option value="production" selected={project.status === 'production'}>En producción</option>
+							<option value="completed" selected={project.status === 'completed'}>Completado</option>
+							<option value="in_development" selected={project.status === 'in_development'}>
+								En desarrollo
+							</option>
+							<option value="archived" selected={project.status === 'archived'}>Archivado</option>
+						</select>
+					</div>
+
+					<div class="form-field">
+						<label for="ed-role">Rol</label>
+						<input id="ed-role" class="input" type="text" name="role" required value={project.role} />
+					</div>
+
+					<div class="form-field">
+						<label for="ed-client">Cliente</label>
+						<input id="ed-client" class="input" type="text" name="client_name" value={project.clientName ?? ''} />
+					</div>
+
+					<div class="form-field">
+						<label for="ed-live">Demo en vivo (URL)</label>
+						<input id="ed-live" class="input" type="url" name="live_url" value={project.liveUrl ?? ''} />
+					</div>
+
+					<div class="form-field">
+						<label for="ed-repo">URL Repositorio (privada si se oculta)</label>
+						<input id="ed-repo" class="input" type="url" name="repo_url" value={project.rawRepoUrl ?? ''} />
+					</div>
+
+					<div class="form-field">
+						<label for="ed-order">Orden</label>
+						<input id="ed-order" class="input" type="number" name="display_order" value={project.displayOrder} />
+					</div>
+				</div>
+
+				<div class="form-field">
+					<label for="ed-tagline">Bajada corta</label>
+					<input id="ed-tagline" class="input" type="text" name="tagline" required value={project.tagline} />
+				</div>
+
+				<div class="form-field">
+					<label for="ed-md">Contenido Markdown</label>
+					<textarea id="ed-md" class="textarea" name="content_md" rows="8" required>{project.contentMd}</textarea>
+				</div>
+
+				<div class="form-field">
+					<label for="ed-highlights">Logros / impacto (uno por línea)</label>
+					<textarea id="ed-highlights" class="textarea" name="highlights_text" rows="3">{project.highlights.join('\n')}</textarea>
+				</div>
+
+				<fieldset class="quote-fieldset">
+					<legend>Testimonio opcional</legend>
+					<div class="admin-form-grid">
+						<div class="form-field">
+							<label for="ed-t-author">Autor</label>
+							<input id="ed-t-author" class="input" type="text" name="testimonial_author" value={project.testimonial?.author ?? ''} />
+						</div>
+						<div class="form-field">
+							<label for="ed-t-role">Cargo / organización</label>
+							<input id="ed-t-role" class="input" type="text" name="testimonial_role" value={project.testimonial?.role ?? ''} />
+						</div>
+					</div>
+					<div class="form-field">
+						<label for="ed-t-quote">Cita</label>
+						<textarea id="ed-t-quote" class="textarea" name="testimonial_quote" rows="2">{project.testimonial?.quote ?? ''}</textarea>
+					</div>
+				</fieldset>
+
+				<fieldset class="quote-fieldset">
+					<legend>Bloque “Mi aporte en este proyecto” (solo si origen = Colaboración)</legend>
+					<div class="admin-form-grid">
+						<div class="form-field">
+							<label for="ed-c-role">Rol específico</label>
+							<input id="ed-c-role" class="input" type="text" name="contribution_role_detail" value={project.contributionMeta?.roleDetail ?? ''} />
+						</div>
+						<div class="form-field">
+							<label for="ed-c-team">Contexto del equipo</label>
+							<input id="ed-c-team" class="input" type="text" name="contribution_team" value={project.contributionMeta?.teamContext ?? ''} />
+						</div>
+					</div>
+					<div class="form-field">
+						<label for="ed-c-summary">Resumen</label>
+						<input id="ed-c-summary" class="input" type="text" name="contribution_summary" value={project.contributionMeta?.summary ?? ''} />
+					</div>
+					<div class="form-field">
+						<label for="ed-c-bullets">Aportes clave (uno por línea)</label>
+						<textarea id="ed-c-bullets" class="textarea" name="contribution_bullets" rows="3">{(project.contributionMeta?.contributions ?? []).join('\n')}</textarea>
+					</div>
+				</fieldset>
+
+				<fieldset class="quote-fieldset">
+					<legend>Tecnologías</legend>
+					<div class="chip-list">
+						{technologies.map((tech) => (
+							<label class="choice-card">
+								<input
+									type="checkbox"
+									name="technology_ids"
+									value={String(tech.id)}
+									checked={selectedTechIds.has(tech.id)}
+								/>
+								<span>{tech.name}</span>
+							</label>
+						))}
+					</div>
+				</fieldset>
+
+				<div class="actions-row">
+					<label class="choice-card">
+						<input type="checkbox" name="is_published" value="1" checked={project.isPublished} />
+						<span>Publicado</span>
+					</label>
+					<label class="choice-card">
+						<input type="checkbox" name="is_featured" value="1" checked={project.isFeatured} />
+						<span>Destacado en portada</span>
+					</label>
+					<label class="choice-card">
+						<input type="checkbox" name="show_repo_link" value="1" checked={project.showRepoLink} />
+						<span>Mostrar enlace de repositorio públicamente</span>
+					</label>
+				</div>
+
+				<div>
+					<button class="btn btn-primary" type="submit">
+						<Save size={18} aria-hidden="true" />
+						<span>Guardar cambios</span>
+					</button>
+				</div>
+			</form>
+
+			<section class="card" aria-labelledby="portada-titulo">
+				<h2 id="portada-titulo">Imagen de portada (WebP automático &lt;= 5 MB)</h2>
+				{project.coverImagePath && (
+					<div style="margin-bottom: 1rem;">
+						<img class="admin-media-thumb" src={project.coverImagePath} alt={`Portada de ${project.title}`} />
+					</div>
+				)}
+
+				<form
+					class="form-stack"
+					method="POST"
+					action={`/dashboard/projects/${project.id}`}
+					enctype="multipart/form-data"
+				>
+					<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+					<input type="hidden" name="action" value="upload_cover" />
+					<div class="form-field">
+						<label for="ed-cover-file">Seleccionar imagen (JPEG, PNG, WebP o AVIF)</label>
+						<input id="ed-cover-file" class="input" type="file" name="cover_file" accept="image/*" required />
+					</div>
+					<div>
+						<button class="btn btn-secondary" type="submit">
+							<ImagePlus size={18} aria-hidden="true" />
+							<span>Subir y convertir portada a WebP</span>
+						</button>
+					</div>
+				</form>
+			</section>
+
+			<section class="card" aria-labelledby="galeria-admin-titulo">
+				<h2 id="galeria-admin-titulo">Galería de capturas ({project.media.length})</h2>
+				<form
+					class="form-stack"
+					method="POST"
+					action={`/dashboard/projects/${project.id}`}
+					enctype="multipart/form-data"
+					style="margin-bottom: 1.5rem;"
+				>
+					<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+					<input type="hidden" name="action" value="upload_media" />
+					<div class="admin-form-grid">
+						<div class="form-field">
+							<label for="gal-file">Imagen (máx. 5 MB → WebP sin EXIF)</label>
+							<input id="gal-file" class="input" type="file" name="media_file" accept="image/*" required />
+						</div>
+						<div class="form-field">
+							<label for="gal-order">Orden</label>
+							<input id="gal-order" class="input" type="number" name="media_order" value={project.media.length + 1} />
+						</div>
+						<div class="form-field">
+							<label for="gal-alt">Texto alternativo (alt)</label>
+							<input id="gal-alt" class="input" type="text" name="alt_text" required />
+						</div>
+						<div class="form-field">
+							<label for="gal-cap">Leyenda opcional</label>
+							<input id="gal-cap" class="input" type="text" name="caption" />
+						</div>
+					</div>
+					<div>
+						<button class="btn btn-primary" type="submit">
+							<ImagePlus size={18} aria-hidden="true" />
+							<span>Agregar captura WebP</span>
+						</button>
+					</div>
+				</form>
+
+				{project.media.length > 0 && (
+					<div class="grid-auto">
+						{project.media.map((item) => (
+							<div class="card-elevated form-stack">
+								<img class="admin-media-thumb" src={item.filePath} alt={item.altText} />
+								<p style="margin-bottom: 0;"><strong>{item.caption || item.altText}</strong></p>
+								<form method="POST" action={`/dashboard/projects/${project.id}`}>
+									<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+									<input type="hidden" name="action" value="delete_media" />
+									<input type="hidden" name="media_id" value={String(item.id)} />
+									<button class="btn btn-danger" type="submit">
+										<Trash size={16} aria-hidden="true" />
+										<span>Eliminar captura</span>
+									</button>
+								</form>
+							</div>
+						))}
+					</div>
+				)}
+			</section>
+		</div>
+	)}
+</AdminLayout>

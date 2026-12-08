@@ -1,0 +1,47 @@
+---
+import { ArrowLeft, MessageCircle } from '@lucide/astro';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
+
+Astro.response.status = 500;
+const settings = await getSiteSettingsSafe();
+const whatsappUrl = buildWhatsAppUrl(
+	settings.contactWhatsapp,
+	'Hola Vicente, intenté abrir tu sitio y apareció un error temporal.',
+);
+---
+
+<PublicLayout
+	title="Error temporal (500) — Vicente Ferrer"
+	description="Ocurrió un inconveniente temporal en el servidor. Intenta nuevamente en unos segundos."
+	noindex={true}
+	settings={settings}
+>
+	<section class="error-shell">
+		<div class="container">
+			<div class="error-card">
+				<span class="eyebrow">ERROR 500 // INCONVENIENTE TEMPORAL</span>
+				<h1 class="title-3d">Ocurrió un error temporal</h1>
+				<p>
+					Estamos teniendo un problema momentáneo al cargar esta página. Puedes intentar recargar
+					en unos segundos o escribirme directamente por WhatsApp.
+				</p>
+				<div class="actions-row">
+					<a class="btn btn-primary" href="/">
+						<ArrowLeft size={18} aria-hidden="true" />
+						<span>Volver al inicio</span>
+					</a>
+					<a
+						class="btn btn-secondary"
+						href={whatsappUrl ?? '/cotizar'}
+						target={whatsappUrl ? '_blank' : undefined}
+						rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+					>
+						<MessageCircle size={18} aria-hidden="true" />
+						<span>Hablar por WhatsApp</span>
+					</a>
+				</div>
+			</div>
+		</div>
+	</section>
+</PublicLayout>

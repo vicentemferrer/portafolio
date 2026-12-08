@@ -1,0 +1,63 @@
+---
+import type { ProjectMediaItem } from '../../server/repositories/projects.repo';
+
+interface Props {
+	media: ProjectMediaItem[];
+	projectTitle: string;
+}
+
+const { media, projectTitle } = Astro.props;
+---
+
+{media.length > 0 && (
+	<section class="gallery-section" aria-labelledby="galeria-titulo">
+		<h2 id="galeria-titulo">Capturas del proyecto</h2>
+		<p class="form-hint">Haz clic en cualquier imagen para ampliarla.</p>
+
+		<div class="gallery-grid">
+			{media.map((item) => {
+				const dialogId = `lightbox-${item.id}`;
+				const description = item.caption || item.altText || projectTitle;
+				return (
+					<figure class="gallery-figure">
+						<button
+							type="button"
+							class="gallery-trigger"
+							popovertarget={dialogId}
+							aria-label={`Ampliar captura: ${description}`}
+						>
+							<img
+								src={item.filePath}
+								alt={item.altText}
+								loading="lazy"
+								width="640"
+								height="400"
+							/>
+						</button>
+						<figcaption class="gallery-caption">{description}</figcaption>
+
+						<div id={dialogId} popover="auto" class="lightbox-dialog">
+							<div class="lightbox-header">
+								<p>{description}</p>
+								<button
+									type="button"
+									class="btn btn-secondary"
+									popovertarget={dialogId}
+									popovertargetaction="hide"
+								>
+									Cerrar (Esc) ×
+								</button>
+							</div>
+							<img
+								class="lightbox-full-img"
+								src={item.filePath}
+								alt={item.altText}
+								loading="lazy"
+							/>
+						</div>
+					</figure>
+				);
+			})}
+		</div>
+	</section>
+)}

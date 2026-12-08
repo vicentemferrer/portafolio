@@ -1,0 +1,136 @@
+---
+import { RotateCcw } from '@lucide/astro';
+import ProjectCard from '../../components/public/ProjectCard.astro';
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import {
+	getPublishedFilterOptions,
+	getPublishedProjects,
+} from '../../server/repositories/projects.repo';
+
+const rawCategory = Astro.url.searchParams.get('categoria')?.trim() ?? '';
+const rawTech = Astro.url.searchParams.get('tech')?.trim().toLowerCase() ?? '';
+const hasActiveFilter = Boolean(rawCategory || rawTech);
+
+const [projects, filterOptions] = await Promise.all([
+	getPublishedProjects({
+		categoria: rawCategory || undefined,
+		tech: rawTech || undefined,
+	}),
+	getPublishedFilterOptions(),
+]);
+
+function buildFilterHref(nextCategory?: string, nextTech?: string): string {
+	const params = new URLSearchParams();
+	if (nextCategory) {
+		params.set('categoria', nextCategory);
+	}
+	if (nextTech) {
+		params.set('tech', nextTech);
+	}
+	const qs = params.toString();
+	return qs ? `/proyectos?${qs}` : '/proyectos';
+}
+
+const activeLabels: string[] = [];
+if (rawCategory) {
+	activeLabels.push(`Categoría: ${rawCategory}`);
+}
+if (rawTech) {
+	const matchedTech = filterOptions.technologies.find((item) => item.slug === rawTech);
+	activeLabels.push(`Tecnología: ${matchedTech ? matchedTech.name : rawTech}`);
+}
+---
+
+<PublicLayout
+	title="Proyectos y Trabajos — Vicente Ferrer"
+	description="Catálogo de sistemas web, plataformas de gestión, automatizaciones y colaboraciones desarrolladas por Vicente Ferrer."
+	currentPath="/proyectos"
+>
+	<section class="page-hero-center">
+		<div class="container">
+			<span class="eyebrow">PORTAFOLIO // CATÁLOGO COMPLETO</span>
+			<h1 class="title-3d">Proyectos &amp; Trabajos</h1>
+			<p class="lead">
+				Soluciones reales desarrolladas para empresas, organizaciones y proyectos colaborativos.
+			</p>
+		</div>
+	</section>
+
+	<section class="section-block" style="padding-top: 1rem;">
+		<div class="container">
+			<div class="filter-group" aria-label="Filtros del catálogo">
+				<span class="filter-label">Filtrar por categoría o tecnología</span>
+				<div class="chip-list">
+					<a
+						class="chip"
+						href="/proyectos"
+						aria-current={!hasActiveFilter ? 'page' : undefined}
+					>
+						Todos ({filterOptions.totalPublished})
+					</a>
+
+					{filterOptions.categories.map((cat) => {
+						const isActive = rawCategory === cat.name;
+						return (
+							<a
+								class="chip"
+								href={buildFilterHref(isActive ? undefined : cat.name, rawTech || undefined)}
+								aria-current={isActive ? 'page' : undefined}
+							>
+								{cat.name} ({cat.count})
+							</a>
+						);
+					})}
+
+					{filterOptions.technologies.map((tech) => {
+						const isActive = rawTech === tech.slug;
+						return (
+							<a
+								class="chip"
+								href={buildFilterHref(rawCategory || undefined, isActive ? undefined : tech.slug)}
+								aria-current={isActive ? 'page' : undefined}
+							>
+								{tech.name} ({tech.count})
+							</a>
+						);
+					})}
+				</div>
+			</div>
+
+			<div class="status-banner">
+				<p role="status">
+					{hasActiveFilter
+						? `Mostrando ${projects.length} proyecto(s) con filtro activo (${activeLabels.join(' · ')}).`
+						: `Mostrando todos los proyectos (${projects.length} publicados).`}
+				</p>
+
+				{hasActiveFilter && (
+					<a class="btn btn-secondary" href="/proyectos">
+						<RotateCcw size={17} aria-hidden="true" />
+						<span>Quitar filtro y ver todos</span>
+					</a>
+				)}
+			</div>
+
+			{projects.length > 0 ? (
+				<div class="projects-grid">
+					{projects.map((project, index) => (
+						<ProjectCard project={project} index={index} />
+					))}
+				</div>
+			) : (
+				<div class="card-elevated">
+					<h2>No hay proyectos que coincidan con ese filtro</h2>
+					<p>
+						El criterio seleccionado no tiene proyectos publicados asociados o no existe en el
+						catálogo actual.
+					</p>
+					<a class="btn btn-primary" href="/proyectos">
+						<RotateCcw size={17} aria-hidden="true" />
+						<span>Quitar filtro y ver todos</span>
+					</a>
+				</div>
+			)}
+		</div>
+	</section>
+</PublicLayout>
