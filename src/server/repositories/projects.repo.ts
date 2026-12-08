@@ -1,7 +1,8 @@
-import type { RowDataPacket } from 'mysql2/promise';
-import { query, withTransaction, type DbPoolLike } from '../db';
+import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { Database, query, withTransaction, type DbPoolLike } from '../db';
 
 export type ProjectSourceType = 'github' | 'contribution' | 'manual';
+export type ProjectSyncMode = 'auto' | 'manual_override';
 export type ProjectStatus = 'production' | 'in_development' | 'completed' | 'archived';
 export type TechnologyKind = 'language' | 'framework' | 'database' | 'tool' | 'platform';
 
@@ -600,4 +601,455 @@ export async function updateProjectSlug(
 
 		return { changed: true, oldSlug, slug: newSlug };
 	}, poolOverride);
+}
+
+export interface AdminDashboardStats {
+	totalRepos: number;
+	totalProjects: number;
+	publishedProjects: number;
+	featuredProjects: number;
+	newInquiries: number;
+	lastSync: {
+		status: string;
+		startedAt: Date;
+		projectsUpdated: number;
+	} | null;
+}
+
+export interface AdminProjectListItem {
+	id: number;
+	slug: string;
+	title: string;
+	category: string;
+	sourceType: ProjectSourceType;
+	syncMode: ProjectSyncMode;
+	status: ProjectStatus;
+	isPublished: boolean;
+	isFeatured: boolean;
+	displayOrder: number;
+	showRepoLink: boolean;
+}
+
+export interface AdminProjectDetail extends ProjectDetail {
+	syncMode: ProjectSyncMode;
+	rawRepoUrl: string | null;
+}
+
+export interface AdminRepositoryPreview {
+	id: number;
+	fullName: string;
+	primaryLanguage: string | null;
+	isPrivate: boolean;
+	isArchived: boolean;
+	hasPortfolioDoc: boolean;
+	includeInLanguageStats: boolean;
+	lastSyncedAt: Date | null;
+}
+
+interface AdminProjectRow extends ProjectRow {
+	sync_mode: ProjectSyncMode;
+}
+
+interface AdminDashboardCountRow extends RowDataPacket {
+	total_projects: number;
+	published_projects: number;
+	featured_projects: number;
+}
+
+interface AdminSyncLogRow extends RowDataPacket {
+	status: string;
+	started_at: Date;
+	projects_updated: number;
+}
+
+interface AdminRepoPreviewRow extends RowDataPacket {
+	id: number;
+	full_name: string;
+	primary_language: string | null;
+	is_private: number | boolean;
+	is_archived: number | boolean;
+	has_portfolio_doc: number | boolean;
+	include_in_language_stats: number | boolean;
+	last_synced_at: Date | null;
+}
+
+// Obtiene métricas KPI agregadas para /admin.
+export async function getAdminDashboardStats(
+	poolOverride?: DbPoolLike,
+): Promise<AdminDashboardStats> {
+	const db = Database.getInstance();
+	const [repoRows, projRows, inqRows, syncRows] = await Promise.all([
+		db.query<TotalCountRow[]>(
+			'SELECT COUNT(*) AS total FROM github_repositories',
+			[],
+			poolOverride,
+		),
+		db.query<AdminDashboardCountRow[]>(
+			`SELECT
+				COUNT(*) AS total_projects,
+				COALESCE(SUM(CASE WHEN is_published = TRUE THEN 1 ELSE 0 END), 0) AS published_projects,
+				COALESCE(SUM(CASE WHEN is_featured = TRUE AND is_published = TRUE THEN 1 ELSE 0 END), 0) AS featured_projects
+			FROM projects`,
+			[],
+			poolOverride,
+		),
+		db.query<TotalCountRow[]>(
+			"SELECT COUNT(*) AS total FROM contact_inquiries WHERE status = 'new'",
+			[],
+			poolOverride,
+		),
+		db.query<AdminSyncLogRow[]>(
+			`SELECT status, started_at, projects_updated
+			FROM sync_logs
+			ORDER BY started_at DESC
+			LIMIT 1`,
+			[],
+			poolOverride,
+		),
+	]);
+
+	const syncRow = syncRows[0];
+	return {
+		totalRepos: Number(repoRows[0]?.total ?? 0),
+		totalProjects: Number(projRows[0]?.total_projects ?? 0),
+		publishedProjects: Number(projRows[0]?.published_projects ?? 0),
+		featuredProjects: Number(projRows[0]?.featured_projects ?? 0),
+		newInquiries: Number(inqRows[0]?.total ?? 0),
+		lastSync: syncRow
+			? {
+					status: syncRow.status,
+					startedAt: syncRow.started_at,
+					projectsUpdated: Number(syncRow.projects_updated),
+				}
+			: null,
+	};
+}
+
+// Lista todos los proyectos (publicados y borradores) para /admin/proyectos.
+export async function listAdminProjects(
+	poolOverride?: DbPoolLike,
+): Promise<AdminProjectListItem[]> {
+	const rows = await Database.getInstance().query<AdminProjectRow[]>(
+		`SELECT id, slug, title, category, source_type, sync_mode, status,
+			is_published, is_featured, display_order, show_repo_link
+		FROM projects
+		ORDER BY display_order ASC, id ASC`,
+		[],
+		poolOverride,
+	);
+
+	return rows.map((row) => ({
+		id: Number(row.id),
+		slug: row.slug,
+		title: row.title,
+		category: row.category,
+		sourceType: row.source_type,
+		syncMode: row.sync_mode,
+		status: row.status,
+		isPublished: Boolean(row.is_published),
+		isFeatured: Boolean(row.is_featured),
+		displayOrder: Number(row.display_order),
+		showRepoLink: Boolean(row.show_repo_link),
+	}));
+}
+
+// Carga un proyecto completo por ID para edición administrativa (incluyendo rawRepoUrl).
+export async function getAdminProjectById(
+	id: number,
+	poolOverride?: DbPoolLike,
+): Promise<AdminProjectDetail | null> {
+	const rows = await Database.getInstance().query<AdminProjectRow[]>(
+		`SELECT id, source_type, sync_mode, slug, title, tagline, category, status, role,
+			client_name, content_md, highlights_json, contribution_meta_json,
+			testimonial_json, live_url, repo_url, show_repo_link, cover_image_path,
+			is_published, is_featured, display_order, last_activity_at
+		FROM projects
+		WHERE id = ?
+		LIMIT 1`,
+		[id],
+		poolOverride,
+	);
+
+	const row = rows[0];
+	if (!row) {
+		return null;
+	}
+
+	const [techMap, media] = await Promise.all([
+		fetchTechnologiesByProjectIds([id], poolOverride),
+		fetchMediaByProjectId(id, poolOverride),
+	]);
+
+	return {
+		...mapDetailRow(row, techMap.get(id) ?? [], media),
+		syncMode: row.sync_mode,
+		rawRepoUrl: row.repo_url,
+	};
+}
+
+export interface AdminProjectWriteInput {
+	sourceType: ProjectSourceType;
+	syncMode: ProjectSyncMode;
+	slug: string;
+	title: string;
+	tagline: string;
+	category: string;
+	status: ProjectStatus;
+	role: string;
+	clientName: string | null;
+	contentMd: string;
+	highlights: string[];
+	contributionMeta: ContributionMeta | null;
+	testimonial: ProjectTestimonial | null;
+	liveUrl: string | null;
+	repoUrl: string | null;
+	showRepoLink: boolean;
+	isPublished: boolean;
+	isFeatured: boolean;
+	displayOrder: number;
+	technologyIds: number[];
+}
+
+// Crea un proyecto manual o de colaboración con asignación de tecnologías en transacción.
+export async function createAdminProject(
+	input: AdminProjectWriteInput,
+	poolOverride?: DbPoolLike,
+): Promise<number> {
+	const slug = input.slug.trim().toLowerCase();
+	if (!slug || slug.length > 160 || !SLUG_REGEX.test(slug)) {
+		throw new InvalidSlugError(
+			'El slug debe contener solo minúsculas, números y guiones simples.',
+		);
+	}
+
+	return withTransaction(async (conn) => {
+		const [projDup] = await conn.query<SlugCheckRow[]>(
+			'SELECT id FROM projects WHERE slug = ? LIMIT 1',
+			[slug],
+		);
+		if (projDup.length > 0) {
+			throw new SlugConflictError('Ya existe un proyecto con ese slug.');
+		}
+
+		const [redirDup] = await conn.query<SlugCheckRow[]>(
+			'SELECT project_id FROM project_slug_redirects WHERE old_slug = ? LIMIT 1',
+			[slug],
+		);
+		if (redirDup.length > 0) {
+			throw new SlugConflictError('Ese slug corresponde a una redirección histórica.');
+		}
+
+		const [res] = await conn.query<ResultSetHeader>(
+			`INSERT INTO projects (
+				source_type, sync_mode, slug, title, tagline, category, status, role,
+				client_name, content_md, highlights_json, contribution_meta_json,
+				testimonial_json, live_url, repo_url, show_repo_link,
+				is_published, is_featured, display_order, last_activity_at
+			)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+			[
+				input.sourceType,
+				input.syncMode,
+				slug,
+				input.title,
+				input.tagline,
+				input.category,
+				input.status,
+				input.role,
+				input.clientName,
+				input.contentMd,
+				input.highlights.length > 0 ? JSON.stringify(input.highlights) : null,
+				input.contributionMeta ? JSON.stringify(input.contributionMeta) : null,
+				input.testimonial ? JSON.stringify(input.testimonial) : null,
+				input.liveUrl,
+				input.repoUrl,
+				input.showRepoLink,
+				input.isPublished,
+				input.isFeatured,
+				input.displayOrder,
+			],
+		);
+
+		const projectId = Number(res.insertId);
+		for (const techId of input.technologyIds) {
+			await conn.query(
+				`INSERT IGNORE INTO project_technologies (project_id, technology_id, source)
+				VALUES (?, ?, 'manual')`,
+				[projectId, techId],
+			);
+		}
+
+		return projectId;
+	}, poolOverride);
+}
+
+// Actualiza campos editoriales y tecnologías; si el slug cambia, aplica updateProjectSlug con 301.
+export async function updateAdminProject(
+	projectId: number,
+	input: AdminProjectWriteInput,
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	await updateProjectSlug(projectId, input.slug, poolOverride);
+
+	await withTransaction(async (conn) => {
+		await conn.query(
+			`UPDATE projects
+			SET source_type = ?,
+				sync_mode = ?,
+				title = ?,
+				tagline = ?,
+				category = ?,
+				status = ?,
+				role = ?,
+				client_name = ?,
+				content_md = ?,
+				highlights_json = ?,
+				contribution_meta_json = ?,
+				testimonial_json = ?,
+				live_url = ?,
+				repo_url = ?,
+				show_repo_link = ?,
+				is_published = ?,
+				is_featured = ?,
+				display_order = ?
+			WHERE id = ?`,
+			[
+				input.sourceType,
+				input.syncMode,
+				input.title,
+				input.tagline,
+				input.category,
+				input.status,
+				input.role,
+				input.clientName,
+				input.contentMd,
+				input.highlights.length > 0 ? JSON.stringify(input.highlights) : null,
+				input.contributionMeta ? JSON.stringify(input.contributionMeta) : null,
+				input.testimonial ? JSON.stringify(input.testimonial) : null,
+				input.liveUrl,
+				input.repoUrl,
+				input.showRepoLink,
+				input.isPublished,
+				input.isFeatured,
+				input.displayOrder,
+				projectId,
+			],
+		);
+
+		await conn.query('DELETE FROM project_technologies WHERE project_id = ?', [projectId]);
+		for (const techId of input.technologyIds) {
+			await conn.query(
+				`INSERT IGNORE INTO project_technologies (project_id, technology_id, source)
+				VALUES (?, ?, 'manual')`,
+				[projectId, techId],
+			);
+		}
+	}, poolOverride);
+}
+
+export async function updateProjectQuickFlags(
+	projectId: number,
+	flags: { isPublished?: boolean; isFeatured?: boolean; displayOrder?: number },
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	const sets: string[] = [];
+	const params: unknown[] = [];
+
+	if (flags.isPublished !== undefined) {
+		sets.push('is_published = ?');
+		params.push(flags.isPublished);
+	}
+	if (flags.isFeatured !== undefined) {
+		sets.push('is_featured = ?');
+		params.push(flags.isFeatured);
+	}
+	if (flags.displayOrder !== undefined && Number.isInteger(flags.displayOrder)) {
+		sets.push('display_order = ?');
+		params.push(flags.displayOrder);
+	}
+
+	if (sets.length === 0) {
+		return;
+	}
+	params.push(projectId);
+	await Database.getInstance().execute(
+		`UPDATE projects SET ${sets.join(', ')} WHERE id = ?`,
+		params,
+		poolOverride,
+	);
+}
+
+export async function updateProjectCoverImage(
+	projectId: number,
+	coverImagePath: string | null,
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	await Database.getInstance().execute(
+		'UPDATE projects SET cover_image_path = ? WHERE id = ?',
+		[coverImagePath, projectId],
+		poolOverride,
+	);
+}
+
+export async function addProjectMediaItem(
+	projectId: number,
+	item: { filePath: string; altText: string; caption: string | null; displayOrder: number },
+	poolOverride?: DbPoolLike,
+): Promise<number> {
+	const res = await Database.getInstance().execute(
+		`INSERT INTO project_media (project_id, file_path, alt_text, caption, display_order)
+		VALUES (?, ?, ?, ?, ?)`,
+		[projectId, item.filePath, item.altText, item.caption, item.displayOrder],
+		poolOverride,
+	);
+	return Number(res.insertId);
+}
+
+export async function deleteProjectMediaItem(
+	projectId: number,
+	mediaId: number,
+	poolOverride?: DbPoolLike,
+): Promise<string | null> {
+	return withTransaction(async (conn) => {
+		const [rows] = await conn.query<ProjectMediaRow[]>(
+			`SELECT id, file_path
+			FROM project_media
+			WHERE id = ? AND project_id = ?
+			LIMIT 1`,
+			[mediaId, projectId],
+		);
+		const filePath = rows[0]?.file_path ?? null;
+		if (!filePath) {
+			return null;
+		}
+		await conn.query('DELETE FROM project_media WHERE id = ? AND project_id = ?', [
+			mediaId,
+			projectId,
+		]);
+		return filePath;
+	}, poolOverride);
+}
+
+export async function listAdminRepositoriesPreview(
+	poolOverride?: DbPoolLike,
+): Promise<AdminRepositoryPreview[]> {
+	const rows = await Database.getInstance().query<AdminRepoPreviewRow[]>(
+		`SELECT id, full_name, primary_language, is_private, is_archived,
+			has_portfolio_doc, include_in_language_stats, last_synced_at
+		FROM github_repositories
+		ORDER BY last_synced_at DESC, full_name ASC`,
+		[],
+		poolOverride,
+	);
+
+	return rows.map((row) => ({
+		id: Number(row.id),
+		fullName: row.full_name,
+		primaryLanguage: row.primary_language,
+		isPrivate: Boolean(row.is_private),
+		isArchived: Boolean(row.is_archived),
+		hasPortfolioDoc: Boolean(row.has_portfolio_doc),
+		includeInLanguageStats: Boolean(row.include_in_language_stats),
+		lastSyncedAt: row.last_synced_at,
+	}));
 }

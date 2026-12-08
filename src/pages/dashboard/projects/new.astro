@@ -1,0 +1,157 @@
+---
+import { ArrowLeft, Plus } from '@lucide/astro';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { parseAdminProjectFormData } from '../../../server/admin-project-form';
+import { createAdminProject } from '../../../server/repositories/projects.repo';
+import { listAllTechnologies } from '../../../server/repositories/technologies.repo';
+
+let errorMessage: string | null = null;
+
+if (Astro.request.method === 'POST') {
+	try {
+		const formData = await Astro.request.formData();
+		const input = parseAdminProjectFormData(formData);
+		const newId = await createAdminProject(input);
+		return Astro.redirect(`/dashboard/projects/${newId}?ok=creado`, 303);
+	} catch (error) {
+		errorMessage =
+			error instanceof Error ? error.message : 'No se pudo crear el proyecto.';
+	}
+}
+
+const technologies = await listAllTechnologies();
+---
+
+<AdminLayout
+	title="Nuevo Proyecto"
+	activeSection="proyectos"
+	newInquiriesCount={Astro.locals.newInquiriesCount}
+	errorMessage={errorMessage}
+	csrfToken={Astro.locals.csrfToken}
+	adminEmail={Astro.locals.adminUser?.email}
+>
+	<div class="admin-page-header">
+		<div>
+			<a class="breadcrumb" href="/dashboard/projects">
+				<ArrowLeft size={16} aria-hidden="true" />
+				<span>Volver a Proyectos</span>
+			</a>
+			<h1 class="title-3d">Nuevo proyecto</h1>
+		</div>
+	</div>
+
+	<form class="card form-stack" method="POST" action="/dashboard/projects/new">
+		<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+		<input type="hidden" name="sync_mode" value="manual_override" />
+
+		<div class="admin-form-grid">
+			<div class="form-field">
+				<label for="new-title">Título</label>
+				<input id="new-title" class="input" type="text" name="title" required maxlength="180" />
+			</div>
+
+			<div class="form-field">
+				<label for="new-slug">Slug URL</label>
+				<input
+					id="new-slug"
+					class="input"
+					type="text"
+					name="slug"
+					required
+					maxlength="160"
+					placeholder="ej: sistema-pedidos-norte"
+				/>
+			</div>
+
+			<div class="form-field">
+				<label for="new-source">Tipo de origen</label>
+				<select id="new-source" class="select" name="source_type">
+					<option value="manual">Manual / Privado</option>
+					<option value="contribution">Colaboración en equipo</option>
+				</select>
+			</div>
+
+			<div class="form-field">
+				<label for="new-category">Categoría</label>
+				<input
+					id="new-category"
+					class="input"
+					type="text"
+					name="category"
+					required
+					placeholder="Sistemas de Gestión"
+				/>
+			</div>
+
+			<div class="form-field">
+				<label for="new-status">Estado</label>
+				<select id="new-status" class="select" name="status">
+					<option value="production">En producción</option>
+					<option value="completed">Completado</option>
+					<option value="in_development">En desarrollo</option>
+					<option value="archived">Archivado</option>
+				</select>
+			</div>
+
+			<div class="form-field">
+				<label for="new-role">Tu rol</label>
+				<input id="new-role" class="input" type="text" name="role" required placeholder="Desarrollador Full-Stack" />
+			</div>
+
+			<div class="form-field">
+				<label for="new-client">Cliente u organización (opcional)</label>
+				<input id="new-client" class="input" type="text" name="client_name" />
+			</div>
+
+			<div class="form-field">
+				<label for="new-order">Orden de aparición</label>
+				<input id="new-order" class="input" type="number" name="display_order" value="10" />
+			</div>
+		</div>
+
+		<div class="form-field">
+			<label for="new-tagline">Bajada corta</label>
+			<input id="new-tagline" class="input" type="text" name="tagline" required maxlength="300" />
+		</div>
+
+		<div class="form-field">
+			<label for="new-md">Contenido del caso de estudio (Markdown)</label>
+			<textarea id="new-md" class="textarea" name="content_md" rows="7" required></textarea>
+		</div>
+
+		<div class="form-field">
+			<label for="new-highlights">Logros / impacto (uno por línea)</label>
+			<textarea id="new-highlights" class="textarea" name="highlights_text" rows="3"></textarea>
+		</div>
+
+		<fieldset class="quote-fieldset">
+			<legend>Tecnologías</legend>
+			<div class="chip-list">
+				{technologies.map((tech) => (
+					<label class="choice-card">
+						<input type="checkbox" name="technology_ids" value={String(tech.id)} />
+						<span>{tech.name}</span>
+					</label>
+				))}
+			</div>
+		</fieldset>
+
+		<div class="actions-row">
+			<label class="choice-card">
+				<input type="checkbox" name="is_published" value="1" />
+				<span>Publicar inmediatamente</span>
+			</label>
+			<label class="choice-card">
+				<input type="checkbox" name="is_featured" value="1" />
+				<span>Destacar en portada</span>
+			</label>
+		</div>
+
+		<div>
+			<button class="btn btn-primary" type="submit">
+				<Plus size={18} aria-hidden="true" />
+				<span>Crear proyecto</span>
+			</button>
+		</div>
+	</form>
+</AdminLayout>

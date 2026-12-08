@@ -1,0 +1,201 @@
+---
+import { Mail, MessageCircle } from '@lucide/astro';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import {
+	listContactInquiries,
+	updateInquiryAdminFields,
+	type InquiryStatus,
+} from '../../server/repositories/inquiries.repo';
+import { buildWhatsAppUrl } from '../../server/repositories/settings.repo';
+
+if (Astro.request.method === 'POST') {
+	const formData = await Astro.request.formData();
+	const id = Number.parseInt(formData.get('id')?.toString() ?? '0', 10);
+	const status = (formData.get('status')?.toString() ?? 'new') as InquiryStatus;
+	const notes = formData.get('admin_notes')?.toString() ?? null;
+	const currentFilter = (formData.get('filter')?.toString() ?? 'all').trim();
+
+	if (Number.isInteger(id) && id > 0) {
+		await updateInquiryAdminFields(id, status, notes);
+	}
+	const qs = currentFilter && currentFilter !== 'all' ? `&estado=${encodeURIComponent(currentFilter)}` : '';
+	return Astro.redirect(`/dashboard/inquiries?ok=actualizado${qs}`, 303);
+}
+
+const rawFilter = Astro.url.searchParams.get('estado')?.trim() ?? 'all';
+const validFilters = new Set(['all', 'new', 'replied', 'quoted', 'archived']);
+const activeFilter = (validFilters.has(rawFilter) ? rawFilter : 'all') as InquiryStatus | 'all';
+
+const inquiries = await listContactInquiries(activeFilter);
+const statusMessage =
+	Astro.url.searchParams.get('ok') === 'actualizado'
+		? 'Estado y notas de la consulta actualizados correctamente.'
+		: null;
+
+const STATUS_LABELS: Record<InquiryStatus, string> = {
+	new: 'Nueva',
+	replied: 'Respondida',
+	quoted: 'Cotizada',
+	archived: 'Archivada',
+};
+---
+
+<AdminLayout
+	title="Consultas On-Site"
+	activeSection="consultas"
+	newInquiriesCount={Astro.locals.newInquiriesCount}
+	statusMessage={statusMessage}
+	csrfToken={Astro.locals.csrfToken}
+	adminEmail={Astro.locals.adminUser?.email}
+>
+	<div class="admin-page-header">
+		<div>
+			<span class="eyebrow">ADMINISTRACIÓN // BANDEJA DE ENTRADA</span>
+			<h1 class="title-3d">Consultas on-site</h1>
+		</div>
+	</div>
+
+	<div class="chip-list" style="margin-bottom: 1.5rem;" aria-label="Filtrar por estado">
+		<a class="chip" href="/dashboard/inquiries" aria-current={activeFilter === 'all' ? 'page' : undefined}>
+			Todas
+		</a>
+		<a
+			class="chip"
+			href="/dashboard/inquiries?estado=new"
+			aria-current={activeFilter === 'new' ? 'page' : undefined}
+		>
+			Nuevas
+		</a>
+		<a
+			class="chip"
+			href="/dashboard/inquiries?estado=replied"
+			aria-current={activeFilter === 'replied' ? 'page' : undefined}
+		>
+			Respondidas
+		</a>
+		<a
+			class="chip"
+			href="/dashboard/inquiries?estado=quoted"
+			aria-current={activeFilter === 'quoted' ? 'page' : undefined}
+		>
+			Cotizadas
+		</a>
+		<a
+			class="chip"
+			href="/dashboard/inquiries?estado=archived"
+			aria-current={activeFilter === 'archived' ? 'page' : undefined}
+		>
+			Archivadas
+		</a>
+	</div>
+
+	{inquiries.length === 0 ? (
+		<div class="card">
+			<p style="margin-bottom: 0;">No hay consultas registradas para el filtro actual.</p>
+		</div>
+	) : (
+		<div class="admin-table-wrap">
+			<table class="admin-table">
+				<thead>
+					<tr>
+						<th>Solicitante</th>
+						<th>Mensaje y tipos</th>
+						<th>Contacto rápido</th>
+						<th>Estado y notas</th>
+					</tr>
+				</thead>
+				<tbody>
+					{inquiries.map((inq) => {
+						const waUrl =
+							inq.contactChannel === 'whatsapp' || inq.contactChannel === 'phone'
+								? buildWhatsAppUrl(
+										inq.contactInfo,
+										`Hola ${inq.name}, gracias por escribirme desde mi portafolio.`,
+									)
+								: null;
+						const mailUrl =
+							inq.contactChannel === 'email' || inq.contactInfo.includes('@')
+								? `mailto:${inq.contactInfo}?subject=${encodeURIComponent('Respuesta a tu consulta de proyecto')}`
+								: null;
+
+						return (
+							<tr>
+								<td data-label="Solicitante">
+									<strong>{inq.name}</strong>
+									<div class="form-hint">
+										{inq.contactChannel.toUpperCase()} · {inq.contactInfo}
+									</div>
+									<div class="form-hint">
+										{new Date(inq.createdAt).toLocaleString('es-CL')}
+									</div>
+								</td>
+
+								<td data-label="Mensaje">
+									{inq.projectTypes.length > 0 && (
+										<div class="chip-list" style="margin-bottom: 0.5rem;">
+											{inq.projectTypes.map((typeLabel) => (
+												<span class="badge badge-cyan">{typeLabel}</span>
+											))}
+										</div>
+									)}
+									<p style="margin-bottom: 0;">{inq.message}</p>
+								</td>
+
+								<td data-label="Contacto rápido">
+									<div class="form-stack" style="gap: 0.5rem;">
+										{waUrl && (
+											<a
+												class="btn btn-secondary"
+												href={waUrl}
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												<MessageCircle size={17} aria-hidden="true" />
+												<span>WhatsApp</span>
+											</a>
+										)}
+										{mailUrl && (
+											<a class="btn btn-ghost" href={mailUrl}>
+												<Mail size={17} aria-hidden="true" />
+												<span>Correo</span>
+											</a>
+										)}
+										{!waUrl && !mailUrl && <span class="form-hint">{inq.contactInfo}</span>}
+									</div>
+								</td>
+
+								<td data-label="Estado y notas">
+									<form class="form-stack" style="gap: 0.5rem;" method="POST" action="/dashboard/inquiries">
+										<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+										<input type="hidden" name="id" value={String(inq.id)} />
+										<input type="hidden" name="filter" value={activeFilter} />
+
+										<label class="sr-only" for={`status-${inq.id}`}>Estado</label>
+										<select id={`status-${inq.id}`} class="select" name="status">
+											{Object.entries(STATUS_LABELS).map(([val, label]) => (
+												<option value={val} selected={inq.status === val}>
+													{label}
+												</option>
+											))}
+										</select>
+
+										<label class="sr-only" for={`notes-${inq.id}`}>Notas internas</label>
+										<textarea
+											id={`notes-${inq.id}`}
+											class="textarea"
+											style="min-height: 4.5rem;"
+											name="admin_notes"
+											placeholder="Notas internas..."
+										>{inq.adminNotes ?? ''}</textarea>
+
+										<button class="btn btn-primary" type="submit">Guardar</button>
+									</form>
+								</td>
+							</tr>
+						);
+					})}
+				</tbody>
+			</table>
+		</div>
+	)}
+</AdminLayout>

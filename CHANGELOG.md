@@ -11,17 +11,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
-### Añadido — Fase 1 (Base, SQL y Design System)
-- **Configuración SSR y entorno:** `output: 'server'` en `astro.config.mjs`, `.env.example` documentado, `mysql2`, `vitest`, `@astrojs/check` y TypeScript `6.0.x`, e indentación normalizada a Tabs (`\t`).
-- **Persistencia MySQL (`src/server/db.ts` y `src/server/repositories/settings.repo.ts`):** Pool `mysql2/promise`, `query`/`execute` parametrizados, `withTransaction` con `ROLLBACK` garantizado, `withAdvisoryLock` con `GET_LOCK`/`RELEASE_LOCK` en conexión dedicada y lectura resiliente de `site_settings`.
-- **Design System Cian Pizarra (Zero-JS / WCAG AA-AAA):** `src/styles/tokens.css`, `base.css`, `components.css` y `admin.css` con `.title-3d` exclusivo en `<h1>`, `<details>/<summary>` (`Menú ☰`) y tablas admin responsivas en tarjetas móviles.
-- **Layouts base y verificación:** `PublicLayout.astro`, `MinimalCardLayout.astro`, `AdminLayout.astro`, portada inicial en `src/pages/index.astro` y suite automatizada `tests/phase1.foundation.test.ts`.
-
-### Añadido — Fase 2 (Sitio Público Zero-JS, Seeds Limpios e Iconografía Lucide)
-- **Iconografía y Markdown seguro:** Integración de `@lucide/astro` (SVG inline SSR sin JS en cliente) y `src/server/markdown.ts` (`marked` + `sanitize-html` con lista blanca estricta anti-XSS).
-- **Repositorios de dominio:** `src/server/repositories/projects.repo.ts` (destacados, catálogo con filtros parametrizados, resolución de slugs `301`/`404`/`?preview=1`, privacidad estricta de `repo_url` y transacción `updateProjectSlug` anti-bucles) y `src/server/repositories/languages.repo.ts` (CTE normalizada v2.1 con `NULLIF`).
-- **Vistas y componentes públicos Zero-JS:** `ProjectCard.astro`, `QuickContactForm.astro`, `GalleryLightbox.astro` (`popover="auto"`), `/`, `/proyectos`, `/proyectos/[slug]`, `/sobre-mi`, `/cotizar`, `/404` y `/500` con paleta oscura Cian Pizarra y estilos alineados a los mockups.
-- **Seeds y pruebas:** `database/seeds/dev-seed.mjs` con datos ficticios limpios e ilustraciones SVG en `public/demo/`, y `tests/phase2.public.test.ts` (XSS, slugs, SQLi, CTE real en MySQL 8.4.3 y auditoría Zero-JS/Tabs).
+### Añadido — Fase 4 (Seguridad OWASP, Media WebP, `/login`, `/logout` y Panel `/dashboard/*` — Hito 1 Completo)
+- **Autenticación persistente y CLI (`database/seeds/create-admin.mjs`, `src/server/auth.ts`, `admin-users.repo.ts`):** Alta exclusiva por CLI con **Argon2id**, cookies HMAC-SHA256 con huella parcial de `password_hash` (invalidación inmediata al rotar contraseña), bloqueo persistente en `login_attempts` tras 5 fallos, CSRF vinculado a sesión y validación `Origin`/`Host`.
+- **Middleware OWASP (`src/middleware.ts`, `src/server/middleware-logic.ts`):** Cabeceras `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Content-Security-Policy` estricta sin `script-src 'unsafe-inline'` y guardia `/login`, `POST /logout` y `/dashboard/*`.
+- **Media seguro (`src/server/media.ts`):** Validación por *magic bytes* (`<= 5 MB`), conversión obligatoria a WebP sin EXIF vía `sharp`, validación `%PDF-` para CV y eliminación segura de archivos huérfanos en `STORAGE_DIR`.
+- **Panel administrativo (`/login`, `/logout` y `/dashboard/*`):** `/login`, `/logout`, `/dashboard` (KPIs), `/dashboard/inquiries` (filtros, notas y 1-clic WhatsApp/`mailto:`), `/dashboard/settings` (`site_settings`, CV PDF y `short_links`), `/dashboard/technologies` (`is_hidden`), `/dashboard/projects` (`new`, `[id]`, `sync_mode`, slugs `301` y galería WebP) y `/dashboard/github` (vista previa espejo).
+- **Pruebas adversariales:** Suite `tests/phase4.admin-security.test.ts` verificando Argon2id, rotación de contraseña, `login_attempts` en MySQL, `403` CSRF/`Origin` en `/login`, `/logout` y `/dashboard/projects`, *MIME spoofing*, límite de 5 MB, compresión real WebP y 0 `<script>` / Tabs (`\t`).
 
 ### Añadido — Fase 3 (Contacto On-Site, Media Seguro, `/go/*` y Singleton DB)
 - **Patrón Singleton en persistencia (`src/server/db.ts`):** Refactorizado a clase `Database` (`Database.getInstance()`) respaldada por `Symbol.for` en `globalThis` para compartir un único pool MySQL2 entre recargas HMR y peticiones SSR.
@@ -30,8 +25,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Media y `/go/*`:** `/media/[...path]` inmutable; `/go/cv` (`no-cache`, `ETag`, `304`, `inline`/`attachment`, magic bytes `%PDF-`); `/go/contacto` (`.vcf`); `/go/tarjeta` (`MinimalCardLayout`, 0 KB JS, 5 botones `>= 52px`); `/go/[slug]` (`302` con conteo de clics).
 - **Seeds y pruebas adversariales:** `short_links` añadidos a `dev-seed.mjs` y suite completa `tests/phase3.contact-media-go.test.ts`.
 
-### Planificado — Hito 1 (Lanzamiento a Producción: Fase 4)
-- **Fase 4 — Seguridad y Panel `/admin/*`:** CLI `create-admin.mjs`, middleware OWASP, sesiones HMAC-SHA256, CSRF + `Origin`/`Host`, `login_attempts` y panel administrativo completo con galería WebP.
+### Añadido — Fase 2 (Sitio Público Zero-JS, Seeds Limpios e Iconografía Lucide)
+- **Iconografía y Markdown seguro:** Integración de `@lucide/astro` (SVG inline SSR sin JS en cliente) y `src/server/markdown.ts` (`marked` + `sanitize-html` con lista blanca estricta anti-XSS).
+- **Repositorios de dominio:** `src/server/repositories/projects.repo.ts` (destacados, catálogo con filtros parametrizados, resolución de slugs `301`/`404`/`?preview=1`, privacidad estricta de `repo_url` y transacción `updateProjectSlug` anti-bucles) y `src/server/repositories/languages.repo.ts` (CTE normalizada v2.1 con `NULLIF`).
+- **Vistas y componentes públicos Zero-JS:** `ProjectCard.astro`, `QuickContactForm.astro`, `GalleryLightbox.astro` (`popover="auto"`), `/`, `/proyectos`, `/proyectos/[slug]`, `/sobre-mi`, `/cotizar`, `/404` y `/500` con paleta oscura Cian Pizarra y estilos alineados a los mockups.
+- **Seeds y pruebas:** `database/seeds/dev-seed.mjs` con datos ficticios limpios e ilustraciones SVG en `public/demo/`, y `tests/phase2.public.test.ts` (XSS, slugs, SQLi, CTE real en MySQL 8.4.3 y auditoría Zero-JS/Tabs).
+
+### Añadido — Fase 1 (Base, SQL y Design System)
+- **Configuración SSR y entorno:** `output: 'server'` en `astro.config.mjs`, `.env.example` documentado, `mysql2`, `vitest`, `@astrojs/check` y TypeScript `6.0.x`, e indentación normalizada a Tabs (`\t`).
+- **Persistencia MySQL (`src/server/db.ts` y `src/server/repositories/settings.repo.ts`):** Pool `mysql2/promise`, `query`/`execute` parametrizados, `withTransaction` con `ROLLBACK` garantizado, `withAdvisoryLock` con `GET_LOCK`/`RELEASE_LOCK` en conexión dedicada y lectura resiliente de `site_settings`.
+- **Design System Cian Pizarra (Zero-JS / WCAG AA-AAA):** `src/styles/tokens.css`, `base.css`, `components.css` y `admin.css` con `.title-3d` exclusivo en `<h1>`, `<details>/<summary>` (`Menú ☰`) y tablas admin responsivas en tarjetas móviles.
+- **Layouts base y verificación:** `PublicLayout.astro`, `MinimalCardLayout.astro`, `AdminLayout.astro`, portada inicial en `src/pages/index.astro` y suite automatizada `tests/phase1.foundation.test.ts`.
 
 ### Planificado — Hito 2 (Automatización GitHub App: Fase 5)
 - **Fase 5 — Motor GitHub Sync:** Implementar `@octokit/app`, REST + GraphQL `nodes(ids:)`, prioridad `PORTFOLIO.md` → `.github/portfolio.md`, `GET_LOCK`, control de timeouts (`> 5 min`), descarga incremental WebP y estadísticas reales en `/sobre-mi`.

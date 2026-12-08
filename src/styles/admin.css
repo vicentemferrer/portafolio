@@ -37,7 +37,7 @@
 
 .admin-brand-sub {
 	font-size: 0.875rem;
-	color: var(--text-muted);
+	color: var(--text-secondary);
 	word-break: break-word;
 }
 
@@ -190,6 +190,46 @@
 	line-height: 1.1;
 }
 
+.admin-form-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1rem;
+}
+
+@media (max-width: 48rem) {
+	.admin-form-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
+.admin-inline-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.admin-inline-input {
+	width: 5rem;
+	min-height: 44px;
+	padding: 0.45rem 0.65rem;
+	background-color: var(--bg-base);
+	color: var(--text-primary);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-sm);
+	font-size: 1rem;
+}
+
+.admin-media-thumb {
+	width: 100%;
+	max-width: 14rem;
+	aspect-ratio: 16 / 10;
+	object-fit: cover;
+	border-radius: var(--radius-sm);
+	border: 1px solid var(--border-subtle);
+	background-color: var(--bg-base);
+}
+
 /* Tablas responsivas: scroll en tablet, tarjetas apiladas en móvil (< 48rem) */
 .admin-table-wrap {
 	width: 100%;
@@ -268,9 +308,14 @@
 	.admin-table td {
 		display: flex;
 		flex-direction: column;
-		gap: 0.25rem;
-		padding: 0.375rem 0;
+		align-items: flex-start;
+		gap: 0.35rem;
+		padding: 0.5rem 0;
 		border-bottom: 1px solid var(--border-subtle);
+	}
+
+	.admin-table td .form-stack {
+		width: 100%;
 	}
 
 	.admin-table td:last-child {
@@ -283,6 +328,6 @@
 		font-weight: 700;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
-		color: var(--text-muted);
+		color: var(--text-secondary);
 	}
 }

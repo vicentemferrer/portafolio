@@ -1,0 +1,381 @@
+---
+import { FileUp, Link, Save, Trash } from '@lucide/astro';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { MediaValidationError, saveCvPdfUpload } from '../../server/media';
+import {
+	getSiteSettingsSafe,
+	upsertSiteSettings,
+} from '../../server/repositories/settings.repo';
+import {
+	deleteShortLink,
+	listAllShortLinks,
+	toggleShortLinkActive,
+	upsertRedirectShortLink,
+} from '../../server/repositories/short-links.repo';
+
+let errorMessage: string | null = null;
+let statusMessage: string | null = null;
+
+if (Astro.request.method === 'POST') {
+	const formData = await Astro.request.formData();
+	const action = formData.get('action')?.toString() ?? '';
+
+	try {
+		if (action === 'save_settings') {
+			await upsertSiteSettings([
+				['contact_name', (formData.get('contact_name')?.toString() ?? '').trim()],
+				['contact_title', (formData.get('contact_title')?.toString() ?? '').trim()],
+				['contact_phone', (formData.get('contact_phone')?.toString() ?? '').trim()],
+				['contact_whatsapp', (formData.get('contact_whatsapp')?.toString() ?? '').trim()],
+				['contact_email', (formData.get('contact_email')?.toString() ?? '').trim()],
+				['contact_location', (formData.get('contact_location')?.toString() ?? '').trim()],
+				[
+					'cv_download_name',
+					(formData.get('cv_download_name')?.toString() ?? 'CV-Vicente-Ferrer.pdf').trim(),
+				],
+			]);
+			return Astro.redirect('/dashboard/settings?ok=settings', 303);
+		}
+
+		if (action === 'upload_cv') {
+			const file = formData.get('cv_file');
+			if (!(file instanceof File)) {
+				throw new MediaValidationError('Selecciona un archivo PDF válido.');
+			}
+			const current = await getSiteSettingsSafe();
+			const uploaded = await saveCvPdfUpload(file, {
+				previousFilePath: current.cvFilePath || null,
+			});
+			await upsertSiteSettings([
+				['cv_file_path', uploaded.filePath],
+				['cv_sha256', uploaded.sha256],
+				['cv_updated_at', new Date().toISOString()],
+			]);
+			return Astro.redirect('/dashboard/settings?ok=cv', 303);
+		}
+
+		if (action === 'upsert_link') {
+			await upsertRedirectShortLink({
+				slug: formData.get('slug')?.toString() ?? '',
+				targetUrl: formData.get('target_url')?.toString() ?? '',
+				label: formData.get('label')?.toString() ?? '',
+			});
+			return Astro.redirect('/dashboard/settings?ok=link', 303);
+		}
+
+		if (action === 'toggle_link') {
+			const id = Number.parseInt(formData.get('id')?.toString() ?? '0', 10);
+			const nextActive = formData.get('next_active') === '1';
+			if (id > 0) {
+				await toggleShortLinkActive(id, nextActive);
+			}
+			return Astro.redirect('/dashboard/settings?ok=link', 303);
+		}
+
+		if (action === 'delete_link') {
+			const id = Number.parseInt(formData.get('id')?.toString() ?? '0', 10);
+			if (id > 0) {
+				await deleteShortLink(id);
+			}
+			return Astro.redirect('/dashboard/settings?ok=deleted', 303);
+		}
+	} catch (error) {
+		errorMessage =
+			error instanceof Error ? error.message : 'No se pudieron guardar los cambios.';
+	}
+}
+
+const okCode = Astro.url.searchParams.get('ok');
+if (okCode === 'settings') {
+	statusMessage = 'Datos de identidad y contacto guardados.';
+} else if (okCode === 'cv') {
+	statusMessage = 'Currículum PDF validado y actualizado correctamente.';
+} else if (okCode === 'link') {
+	statusMessage = 'Enlace corto guardado correctamente.';
+} else if (okCode === 'deleted') {
+	statusMessage = 'Enlace corto eliminado.';
+}
+
+const [settings, shortLinks] = await Promise.all([
+	getSiteSettingsSafe(),
+	listAllShortLinks(),
+]);
+---
+
+<AdminLayout
+	title="Configuración"
+	activeSection="configuracion"
+	newInquiriesCount={Astro.locals.newInquiriesCount}
+	statusMessage={statusMessage}
+	errorMessage={errorMessage}
+	csrfToken={Astro.locals.csrfToken}
+	adminEmail={Astro.locals.adminUser?.email}
+>
+	<div class="admin-page-header">
+		<div>
+			<span class="eyebrow">ADMINISTRACIÓN // IDENTIDAD, CV Y ENLACES /GO</span>
+			<h1 class="title-3d">Configuración</h1>
+		</div>
+	</div>
+
+	<div class="form-stack">
+		<section class="card" aria-labelledby="identidad-titulo">
+			<h2 id="identidad-titulo">Identidad pública y contacto</h2>
+			<form class="form-stack" method="POST" action="/dashboard/settings">
+				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+				<input type="hidden" name="action" value="save_settings" />
+
+				<div class="admin-form-grid">
+					<div class="form-field">
+						<label for="cfg-name">Nombre público</label>
+						<input
+							id="cfg-name"
+							class="input"
+							type="text"
+							name="contact_name"
+							required
+							value={settings.contactName}
+						/>
+					</div>
+
+					<div class="form-field">
+						<label for="cfg-title">Título profesional</label>
+						<input
+							id="cfg-title"
+							class="input"
+							type="text"
+							name="contact_title"
+							required
+							value={settings.contactTitle}
+						/>
+					</div>
+
+					<div class="form-field">
+						<label for="cfg-phone">Teléfono</label>
+						<input
+							id="cfg-phone"
+							class="input"
+							type="text"
+							name="contact_phone"
+							value={settings.contactPhone}
+						/>
+					</div>
+
+					<div class="form-field">
+						<label for="cfg-wa">WhatsApp (solo dígitos con código país)</label>
+						<input
+							id="cfg-wa"
+							class="input"
+							type="text"
+							name="contact_whatsapp"
+							value={settings.contactWhatsapp}
+						/>
+					</div>
+
+					<div class="form-field">
+						<label for="cfg-email">Correo de contacto</label>
+						<input
+							id="cfg-email"
+							class="input"
+							type="email"
+							name="contact_email"
+							value={settings.contactEmail}
+						/>
+					</div>
+
+					<div class="form-field">
+						<label for="cfg-location">Ubicación</label>
+						<input
+							id="cfg-location"
+							class="input"
+							type="text"
+							name="contact_location"
+							value={settings.contactLocation}
+						/>
+					</div>
+				</div>
+
+				<div class="form-field">
+					<label for="cfg-cv-name">Nombre sugerido al descargar CV</label>
+					<input
+						id="cfg-cv-name"
+						class="input"
+						type="text"
+						name="cv_download_name"
+						value={settings.cvDownloadName}
+					/>
+				</div>
+
+				<div>
+					<button class="btn btn-primary" type="submit">
+						<Save size={18} aria-hidden="true" />
+						<span>Guardar identidad</span>
+					</button>
+				</div>
+			</form>
+		</section>
+
+		<section class="card" aria-labelledby="cv-titulo">
+			<h2 id="cv-titulo">Currículum en PDF (/go/cv)</h2>
+			<p>
+				Estado actual:{' '}
+				{settings.cvFilePath ? (
+					<span class="badge badge-success">
+						Archivo activo ({settings.cvSha256.slice(0, 12) || 'listo'})
+					</span>
+				) : (
+					<span class="badge badge-warning">Sin archivo PDF cargado</span>
+				)}
+			</p>
+
+			<form
+				class="form-stack"
+				method="POST"
+				action="/dashboard/settings"
+				enctype="multipart/form-data"
+			>
+				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+				<input type="hidden" name="action" value="upload_cv" />
+
+				<div class="form-field">
+					<label for="cfg-cv-file">Subir nuevo PDF (máx. 10 MB, validado por %PDF-)</label>
+					<input
+						id="cfg-cv-file"
+						class="input"
+						type="file"
+						name="cv_file"
+						accept="application/pdf,.pdf"
+						required
+					/>
+				</div>
+
+				<div class="actions-row">
+					<button class="btn btn-primary" type="submit">
+						<FileUp size={18} aria-hidden="true" />
+						<span>Subir CV PDF</span>
+					</button>
+					{settings.cvFilePath && (
+						<a class="btn btn-secondary" href="/go/cv" target="_blank" rel="noopener noreferrer">
+							Probar /go/cv
+						</a>
+					)}
+				</div>
+			</form>
+		</section>
+
+		<section class="card" aria-labelledby="shortlinks-titulo">
+			<h2 id="shortlinks-titulo">Enlaces cortos (/go/*)</h2>
+			<form class="form-stack" method="POST" action="/dashboard/settings" style="margin-bottom: 1.5rem;">
+				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+				<input type="hidden" name="action" value="upsert_link" />
+
+				<div class="admin-form-grid">
+					<div class="form-field">
+						<label for="link-slug">Slug (/go/slug)</label>
+						<input
+							id="link-slug"
+							class="input"
+							type="text"
+							name="slug"
+							required
+							placeholder="ej: github"
+						/>
+					</div>
+
+					<div class="form-field">
+						<label for="link-label">Etiqueta</label>
+						<input
+							id="link-label"
+							class="input"
+							type="text"
+							name="label"
+							required
+							placeholder="ej: Perfil de GitHub"
+						/>
+					</div>
+				</div>
+
+				<div class="form-field">
+					<label for="link-url">URL destino (https://...)</label>
+					<input
+						id="link-url"
+						class="input"
+						type="url"
+						name="target_url"
+						required
+						placeholder="https://github.com/..."
+					/>
+				</div>
+
+				<div>
+					<button class="btn btn-primary" type="submit">
+						<Link size={18} aria-hidden="true" />
+						<span>Guardar enlace corto</span>
+					</button>
+				</div>
+			</form>
+
+			<div class="admin-table-wrap">
+				<table class="admin-table">
+					<thead>
+						<tr>
+							<th>Slug</th>
+							<th>Tipo</th>
+							<th>Destino</th>
+							<th>Clics</th>
+							<th>Estado</th>
+							<th>Acciones</th>
+						</tr>
+					</thead>
+					<tbody>
+						{shortLinks.map((link) => (
+							<tr>
+								<td data-label="Slug">
+									<code>/go/{link.slug}</code>
+									<div class="form-hint">{link.label}</div>
+								</td>
+								<td data-label="Tipo">
+									<span class="badge">{link.kind}</span>
+								</td>
+								<td data-label="Destino">
+									{link.targetUrl ? <span>{link.targetUrl}</span> : <span class="form-hint">Ruta interna</span>}
+								</td>
+								<td data-label="Clics">{link.clicks}</td>
+								<td data-label="Estado">
+									<span class={link.isActive ? 'badge badge-success' : 'badge badge-warning'}>
+										{link.isActive ? 'Activo' : 'Inactivo'}
+									</span>
+								</td>
+								<td data-label="Acciones">
+									<div class="admin-inline-form">
+										<form method="POST" action="/dashboard/settings">
+											<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+											<input type="hidden" name="action" value="toggle_link" />
+											<input type="hidden" name="id" value={String(link.id)} />
+											<input type="hidden" name="next_active" value={link.isActive ? '0' : '1'} />
+											<button class="btn btn-secondary" type="submit">
+												{link.isActive ? 'Desactivar' : 'Activar'}
+											</button>
+										</form>
+
+										{link.kind === 'redirect' && (
+											<form method="POST" action="/dashboard/settings">
+												<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+												<input type="hidden" name="action" value="delete_link" />
+												<input type="hidden" name="id" value={String(link.id)} />
+												<button class="btn btn-danger" type="submit">
+													<Trash size={16} aria-hidden="true" />
+													<span>Eliminar</span>
+												</button>
+											</form>
+										)}
+									</div>
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
+		</section>
+	</div>
+</AdminLayout>

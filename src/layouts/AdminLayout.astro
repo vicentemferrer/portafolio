@@ -38,17 +38,17 @@ const sections: ReadonlyArray<{
 	href: string;
 	badge?: number;
 }> = [
-	{ key: 'dashboard', label: 'Resumen', href: '/admin' },
-	{ key: 'proyectos', label: 'Proyectos', href: '/admin/proyectos' },
+	{ key: 'dashboard', label: 'Resumen', href: '/dashboard' },
+	{ key: 'proyectos', label: 'Proyectos', href: '/dashboard/projects' },
 	{
 		key: 'consultas',
 		label: 'Consultas',
-		href: '/admin/consultas',
+		href: '/dashboard/inquiries',
 		badge: newInquiriesCount > 0 ? newInquiriesCount : undefined,
 	},
-	{ key: 'github', label: 'GitHub', href: '/admin/github' },
-	{ key: 'tecnologias', label: 'Tecnologías', href: '/admin/tecnologias' },
-	{ key: 'configuracion', label: 'Configuración', href: '/admin/configuracion' },
+	{ key: 'github', label: 'GitHub', href: '/dashboard/github' },
+	{ key: 'tecnologias', label: 'Tecnologías', href: '/dashboard/technologies' },
+	{ key: 'configuracion', label: 'Configuración', href: '/dashboard/settings' },
 ];
 ---
 
@@ -67,7 +67,7 @@ const sections: ReadonlyArray<{
 
 		<header class="admin-mobile-bar">
 			<div class="admin-mobile-bar-inner">
-				<a class="admin-brand-title" href="/admin">PANEL // PORTAFOLIO</a>
+				<a class="admin-brand-title" href="/dashboard">PANEL // PORTAFOLIO</a>
 
 				<details class="admin-mobile-nav">
 					<summary class="mobile-nav-toggle">Menú ☰</summary>
@@ -93,7 +93,7 @@ const sections: ReadonlyArray<{
 
 						<div class="admin-sidebar-footer">
 							<a class="btn btn-secondary" href="/">Ver sitio público</a>
-							<form method="POST" action="/admin/logout">
+							<form method="POST" action="/logout">
 								<input type="hidden" name="csrf_token" value={csrfToken} />
 								<button class="btn btn-ghost" type="submit">Cerrar sesión</button>
 							</form>
@@ -106,7 +106,7 @@ const sections: ReadonlyArray<{
 		<div class="admin-shell">
 			<aside class="admin-sidebar">
 				<div class="admin-brand">
-					<a class="admin-brand-title" href="/admin">PANEL // PORTAFOLIO</a>
+					<a class="admin-brand-title" href="/dashboard">PANEL // PORTAFOLIO</a>
 					<span class="admin-brand-sub">{adminEmail}</span>
 				</div>
 
@@ -133,7 +133,7 @@ const sections: ReadonlyArray<{
 
 				<div class="admin-sidebar-footer">
 					<a class="btn btn-secondary" href="/">Ver sitio público</a>
-					<form method="POST" action="/admin/logout">
+					<form method="POST" action="/logout">
 						<input type="hidden" name="csrf_token" value={csrfToken} />
 						<button class="btn btn-ghost" type="submit">Cerrar sesión</button>
 					</form>

@@ -1,0 +1,122 @@
+---
+import { LockKeyhole, LogIn } from '@lucide/astro';
+import MinimalCardLayout from '../layouts/MinimalCardLayout.astro';
+import {
+	buildSessionCookieHeader,
+	createSessionToken,
+	isLoginRateLimited,
+	verifyPassword,
+} from '../server/auth';
+import {
+	findAdminByEmail,
+	recordLoginAttempt,
+	updateAdminLastLogin,
+} from '../server/repositories/admin-users.repo';
+import { extractClientIp, hashClientIp } from '../server/security';
+
+if (Astro.locals.adminUser) {
+	return Astro.redirect('/dashboard', 302);
+}
+
+let errorMessage: string | null = null;
+let emailValue = '';
+
+if (Astro.request.method === 'POST') {
+	const formData = await Astro.request.formData();
+	emailValue = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
+	const password = formData.get('password')?.toString() ?? '';
+	const ipHash = hashClientIp(extractClientIp(Astro.request, Astro.clientAddress));
+
+	if (await isLoginRateLimited(emailValue, ipHash)) {
+		errorMessage =
+			'Demasiados intentos fallidos. Espera 15 minutos antes de volver a intentarlo.';
+		Astro.response.status = 429;
+	} else if (!emailValue || !password) {
+		errorMessage = 'Ingresa tu correo y contraseña para continuar.';
+		Astro.response.status = 400;
+	} else {
+		const admin = await findAdminByEmail(emailValue);
+		const isValid = admin ? await verifyPassword(admin.passwordHash, password) : false;
+
+		await recordLoginAttempt(emailValue, ipHash, isValid);
+
+		if (!admin || !isValid) {
+			errorMessage = 'Credenciales inválidas. Verifica tu correo y contraseña.';
+			Astro.response.status = 401;
+		} else {
+			await updateAdminLastLogin(admin.id);
+			const { token } = createSessionToken(admin);
+			const isSecure =
+				Astro.url.protocol === 'https:' ||
+				Astro.request.headers.get('x-forwarded-proto') === 'https';
+
+			return new Response(null, {
+				status: 303,
+				headers: {
+					Location: '/dashboard',
+					'Set-Cookie': buildSessionCookieHeader(token, isSecure),
+					'Cache-Control': 'no-store',
+				},
+			});
+		}
+	}
+}
+---
+
+<MinimalCardLayout
+	title="Acceso Administrativo — Vicente Ferrer"
+	description="Inicio de sesión privado para administrar el portafolio."
+	noindex={true}
+>
+	<div class="card-elevated">
+		<span class="eyebrow">
+			<LockKeyhole size={16} aria-hidden="true" />
+			<span>PANEL ADMINISTRATIVO</span>
+		</span>
+		<h1 class="title-3d" style="font-size: clamp(1.75rem, 5vw, 2.35rem);">Iniciar sesión</h1>
+		<p>Ingresa tus credenciales de administrador.</p>
+
+		{errorMessage && (
+			<p class="alert alert-error" role="alert">
+				{errorMessage}
+			</p>
+		)}
+
+		<form class="form-stack" method="POST" action="/login">
+			<div class="form-field">
+				<label for="login-email">Correo electrónico</label>
+				<input
+					id="login-email"
+					class="input"
+					type="email"
+					name="email"
+					required
+					autocomplete="username"
+					value={emailValue}
+					placeholder="admin@ejemplo.cl"
+				/>
+			</div>
+
+			<div class="form-field">
+				<label for="login-password">Contraseña</label>
+				<input
+					id="login-password"
+					class="input"
+					type="password"
+					name="password"
+					required
+					autocomplete="current-password"
+				/>
+			</div>
+
+			<button class="btn btn-primary btn-card-lg" type="submit">
+				<LogIn size={19} aria-hidden="true" />
+				<span>Entrar al panel</span>
+			</button>
+		</form>
+
+		<div style="margin-top: 1.25rem; text-align: center;">
+			<a href="/">← Volver al sitio público</a>
+		</div>
+	</div>
+</MinimalCardLayout>

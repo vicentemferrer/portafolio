@@ -127,3 +127,117 @@ export async function sendInquiryWebhookAlert(
 		return { sent: false, error: msg };
 	}
 }
+
+export type InquiryStatus = 'new' | 'replied' | 'quoted' | 'archived';
+
+export interface ContactInquiryRecord {
+	id: number;
+	name: string;
+	contactInfo: string;
+	contactChannel: ContactChannel;
+	projectTypes: string[];
+	message: string;
+	status: InquiryStatus;
+	adminNotes: string | null;
+	createdAt: Date;
+	updatedAt: Date;
+}
+
+interface InquiryRow extends RowDataPacket {
+	id: number;
+	name: string;
+	contact_info: string;
+	contact_channel: ContactChannel;
+	project_types_json: unknown;
+	message: string;
+	status: InquiryStatus;
+	admin_notes: string | null;
+	created_at: Date;
+	updated_at: Date;
+}
+
+const VALID_INQUIRY_STATUSES = new Set<InquiryStatus>([
+	'new',
+	'replied',
+	'quoted',
+	'archived',
+]);
+
+function parseProjectTypes(raw: unknown): string[] {
+	let parsed = raw;
+	if (typeof raw === 'string') {
+		try {
+			parsed = JSON.parse(raw);
+		} catch {
+			parsed = null;
+		}
+	}
+	if (!Array.isArray(parsed)) {
+		return [];
+	}
+	return parsed.filter((item): item is string => typeof item === 'string');
+}
+
+// Cuenta consultas nuevas (status = 'new') para el badge del menú administrativo.
+export async function countNewInquiries(poolOverride?: DbPoolLike): Promise<number> {
+	const rows = await Database.getInstance().query<CountRow[]>(
+		"SELECT COUNT(*) AS total FROM contact_inquiries WHERE status = 'new'",
+		[],
+		poolOverride,
+	);
+	return Number(rows[0]?.total ?? 0);
+}
+
+// Lista consultas on-site ordenadas por prioridad de estado y fecha descendente.
+export async function listContactInquiries(
+	statusFilter: InquiryStatus | 'all' = 'all',
+	poolOverride?: DbPoolLike,
+): Promise<ContactInquiryRecord[]> {
+	const hasFilter =
+		statusFilter !== 'all' && VALID_INQUIRY_STATUSES.has(statusFilter as InquiryStatus);
+	const sql = hasFilter
+		? `SELECT id, name, contact_info, contact_channel, project_types_json, message,
+				status, admin_notes, created_at, updated_at
+			FROM contact_inquiries
+			WHERE status = ?
+			ORDER BY created_at DESC`
+		: `SELECT id, name, contact_info, contact_channel, project_types_json, message,
+				status, admin_notes, created_at, updated_at
+			FROM contact_inquiries
+			ORDER BY FIELD(status, 'new', 'replied', 'quoted', 'archived'), created_at DESC`;
+
+	const rows = await Database.getInstance().query<InquiryRow[]>(
+		sql,
+		hasFilter ? [statusFilter] : [],
+		poolOverride,
+	);
+
+	return rows.map((row) => ({
+		id: Number(row.id),
+		name: row.name,
+		contactInfo: row.contact_info,
+		contactChannel: row.contact_channel,
+		projectTypes: parseProjectTypes(row.project_types_json),
+		message: row.message,
+		status: row.status,
+		adminNotes: row.admin_notes,
+		createdAt: row.created_at,
+		updatedAt: row.updated_at,
+	}));
+}
+
+// Actualiza estado y notas internas de una consulta en /admin/consultas.
+export async function updateInquiryAdminFields(
+	id: number,
+	status: InquiryStatus,
+	adminNotes: string | null,
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	const safeStatus: InquiryStatus = VALID_INQUIRY_STATUSES.has(status) ? status : 'new';
+	const cleanedNotes = adminNotes?.trim() ? adminNotes.trim().slice(0, 4000) : null;
+	await Database.getInstance().execute(
+		'UPDATE contact_inquiries SET status = ?, admin_notes = ? WHERE id = ?',
+		[safeStatus, cleanedNotes, id],
+		poolOverride,
+	);
+}

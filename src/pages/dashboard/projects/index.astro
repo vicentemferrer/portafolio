@@ -1,0 +1,154 @@
+---
+import { Eye, Pencil, Plus } from '@lucide/astro';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import {
+	listAdminProjects,
+	updateProjectQuickFlags,
+} from '../../../server/repositories/projects.repo';
+
+if (Astro.request.method === 'POST') {
+	const formData = await Astro.request.formData();
+	const action = formData.get('action')?.toString() ?? '';
+	const id = Number.parseInt(formData.get('id')?.toString() ?? '0', 10);
+
+	if (id > 0) {
+		if (action === 'toggle_published') {
+			await updateProjectQuickFlags(id, { isPublished: formData.get('next_val') === '1' });
+		} else if (action === 'toggle_featured') {
+			await updateProjectQuickFlags(id, { isFeatured: formData.get('next_val') === '1' });
+		} else if (action === 'set_order') {
+			const orderVal = Number.parseInt(formData.get('display_order')?.toString() ?? '100', 10);
+			if (Number.isInteger(orderVal)) {
+				await updateProjectQuickFlags(id, { displayOrder: orderVal });
+			}
+		}
+	}
+
+	return Astro.redirect('/dashboard/projects?ok=actualizado', 303);
+}
+
+const projects = await listAdminProjects();
+const statusMessage =
+	Astro.url.searchParams.get('ok') === 'actualizado'
+		? 'Estado u orden del proyecto actualizado.'
+		: null;
+---
+
+<AdminLayout
+	title="Proyectos"
+	activeSection="proyectos"
+	newInquiriesCount={Astro.locals.newInquiriesCount}
+	statusMessage={statusMessage}
+	csrfToken={Astro.locals.csrfToken}
+	adminEmail={Astro.locals.adminUser?.email}
+>
+	<div class="admin-page-header">
+		<div>
+			<span class="eyebrow">ADMINISTRACIÓN // PORTAFOLIO UNIFICADO</span>
+			<h1 class="title-3d">Proyectos</h1>
+		</div>
+		<a class="btn btn-primary" href="/dashboard/projects/new">
+			<Plus size={18} aria-hidden="true" />
+			<span>Nuevo proyecto</span>
+		</a>
+	</div>
+
+	<div class="admin-table-wrap">
+		<table class="admin-table">
+			<thead>
+				<tr>
+					<th>Proyecto</th>
+					<th>Origen / Sync</th>
+					<th>Orden</th>
+					<th>Publicado</th>
+					<th>Destacado</th>
+					<th>Acciones</th>
+				</tr>
+			</thead>
+			<tbody>
+				{projects.map((project) => (
+					<tr>
+						<td data-label="Proyecto">
+							<strong>{project.title}</strong>
+							<div class="form-hint">
+								<code>/{project.slug}</code> · {project.category}
+							</div>
+						</td>
+
+						<td data-label="Origen / Sync">
+							<div class="chip-list">
+								<span class="badge">{project.sourceType}</span>
+								<span class="badge badge-cyan">{project.syncMode}</span>
+							</div>
+						</td>
+
+						<td data-label="Orden">
+							<form class="admin-inline-form" method="POST" action="/dashboard/projects">
+								<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+								<input type="hidden" name="action" value="set_order" />
+								<input type="hidden" name="id" value={String(project.id)} />
+								<label class="sr-only" for={`order-${project.id}`}>Orden</label>
+								<input
+									id={`order-${project.id}`}
+									class="admin-inline-input"
+									type="number"
+									name="display_order"
+									value={project.displayOrder}
+								/>
+								<button class="btn btn-ghost" type="submit">OK</button>
+							</form>
+						</td>
+
+						<td data-label="Publicado">
+							<form method="POST" action="/dashboard/projects">
+								<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+								<input type="hidden" name="action" value="toggle_published" />
+								<input type="hidden" name="id" value={String(project.id)} />
+								<input type="hidden" name="next_val" value={project.isPublished ? '0' : '1'} />
+								<button
+									class={project.isPublished ? 'btn btn-secondary' : 'btn btn-ghost'}
+									type="submit"
+								>
+									{project.isPublished ? 'Publicado' : 'Borrador'}
+								</button>
+							</form>
+						</td>
+
+						<td data-label="Destacado">
+							<form method="POST" action="/dashboard/projects">
+								<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+								<input type="hidden" name="action" value="toggle_featured" />
+								<input type="hidden" name="id" value={String(project.id)} />
+								<input type="hidden" name="next_val" value={project.isFeatured ? '0' : '1'} />
+								<button
+									class={project.isFeatured ? 'btn btn-primary' : 'btn btn-ghost'}
+									type="submit"
+								>
+									{project.isFeatured ? 'Destacado' : 'Normal'}
+								</button>
+							</form>
+						</td>
+
+						<td data-label="Acciones">
+							<div class="admin-inline-form">
+								<a class="btn btn-secondary" href={`/dashboard/projects/${project.id}`}>
+									<Pencil size={16} aria-hidden="true" />
+									<span>Editar</span>
+								</a>
+								<a
+									class="btn btn-ghost"
+									href={`/proyectos/${project.slug}${project.isPublished ? '' : '?preview=1'}`}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									<Eye size={16} aria-hidden="true" />
+									<span>Ver</span>
+								</a>
+							</div>
+						</td>
+					</tr>
+				))}
+			</tbody>
+		</table>
+	</div>
+</AdminLayout>

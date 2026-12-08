@@ -1,5 +1,5 @@
 import type { RowDataPacket } from 'mysql2/promise';
-import { query, type DbPoolLike } from '../db';
+import { Database, query, type DbPoolLike } from '../db';
 
 export interface SiteSettings {
 	contactName: string;
@@ -93,4 +93,21 @@ export function buildWhatsAppUrl(rawPhone: string, prefilledText?: string): stri
 		return base;
 	}
 	return `${base}?text=${encodeURIComponent(prefilledText)}`;
+}
+
+// Guarda o actualiza claves de site_settings dentro de una transacción atómica.
+export async function upsertSiteSettings(
+	entries: ReadonlyArray<readonly [string, string]>,
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	await Database.getInstance().withTransaction(async (conn) => {
+		for (const [key, value] of entries) {
+			await conn.query(
+				`INSERT INTO site_settings (setting_key, setting_value)
+				VALUES (?, ?)
+				ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+				[key, value],
+			);
+		}
+	}, poolOverride);
 }

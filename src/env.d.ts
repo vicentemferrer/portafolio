@@ -6,5 +6,7 @@ declare namespace App {
 			id: number;
 			email: string;
 		} | null;
+		csrfToken?: string;
+		newInquiriesCount?: number;
 	}
 }
