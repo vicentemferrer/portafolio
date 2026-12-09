@@ -111,6 +111,6 @@ GITHUB_APP_PRIVATE_KEY_PATH=
 | **Hito 1** | Fase 2 | ✅ Completado | Sitio público Zero-JS (`/`, `/proyectos`, `/proyectos/[slug]`, `/sobre-mi`, `/cotizar`, `/404`, `/500`), Lucide SSR, Markdown seguro y `dev-seed.mjs`. |
 | **Hito 1** | Fase 3 | ✅ Completado | Singleton `Database`, `POST /api/contacto` (anti-spam + PRG `303` + webhook), `/media/[...path]` y `/go/*`. |
 | **Hito 1** | Fase 4 | ✅ Completado | CLI `create-admin.mjs`, middleware OWASP, auth HMAC-SHA256 + `login_attempts` + CSRF, media WebP, `/login`, `/logout` y panel `/dashboard/*` completo. |
-| **Hito 2** | Fase 5 | ⏳ Pendiente | Motor de sincronización GitHub App (`@octokit/app`, `GET_LOCK`) y estadísticas reales en `/sobre-mi`. |
+| **Hito 2** | Fase 5 | ✅ Completado | Motor de sincronización GitHub App (`@octokit/app`, `GET_LOCK`, `PORTFOLIO.md`, WebP incremental) y estadísticas reales en `/sobre-mi`. |
 
 Ver plan detallado, criterios de salida y decisiones técnicas en [docs/ROADMAP.md](./docs/ROADMAP.md).

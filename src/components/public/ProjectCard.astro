@@ -1,5 +1,6 @@
 ---
 import { ArrowRight } from '@lucide/astro';
+import { resolveProjectCover } from '../../server/project-cover';
 import type { ProjectSummary } from '../../server/repositories/projects.repo';
 
 interface Props {
@@ -11,46 +12,60 @@ interface Props {
 const { project, index, compact = false } = Astro.props;
 const displayIndex = String(index + 1).padStart(2, '0');
 const visibleTechs = project.technologies.slice(0, 3);
+const resolvedCover = resolveProjectCover(project);
+const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : null);
 ---
 
 <article class="project-card">
 	<div class="project-card-top">
-		<span class="project-card-index">{displayIndex} /</span>
+		<span class="project-card-index" aria-hidden="true">{displayIndex} /</span>
 		<span class="badge badge-cyan">{project.category}</span>
 	</div>
 
-	{project.coverImagePath && (
-		<div class="project-thumb-wrap">
-			<img
-				src={project.coverImagePath}
-				alt={`Vista previa de ${project.title}`}
-				loading="lazy"
-				width="640"
-				height="400"
-			/>
-		</div>
-	)}
+	<div class="project-thumb-wrap">
+		<img
+			src={resolvedCover.src}
+			alt={resolvedCover.isFallback ? '' : `Vista previa de ${project.title}`}
+			loading="lazy"
+			width="640"
+			height="400"
+		/>
+	</div>
 
-	<div>
+	<div class="project-card-body">
 		<h3 class="project-card-title">{project.title}</h3>
 		<p class="project-card-tagline">{project.tagline}</p>
 	</div>
 
-	{!compact && visibleTechs.length > 0 && (
-		<div class="chip-list" aria-label="Tecnologías utilizadas">
-			{visibleTechs.map((tech) => (
-				<span class="badge">{tech.name}</span>
-			))}
-		</div>
-	)}
-
-	<div class="project-card-footer">
-		{project.sourceType === 'contribution' && (
-			<span class="badge">Colaboración</span>
+	<div class="project-card-bottom">
+		{!compact && visibleTechs.length > 0 && (
+			<ul
+				class="project-card-techs"
+				style={`--tech-count: ${visibleTechs.length};`}
+				aria-label="Tecnologías utilizadas"
+			>
+				{visibleTechs.map((tech) => {
+					const colorHex = toSafeHex(tech.colorHex);
+					return (
+						<li
+							class={colorHex ? 'badge tech-accent' : 'badge'}
+							style={colorHex ? `--tech-color: ${colorHex};` : undefined}
+						>
+							{tech.name}
+						</li>
+					);
+				})}
+			</ul>
 		)}
-		<a class="project-card-link" href={`/proyectos/${project.slug}`}>
-			<span>Ver Proyecto</span>
-			<ArrowRight size={17} aria-hidden="true" />
-		</a>
+
+		<div class="project-card-footer">
+			{project.sourceType === 'contribution' && (
+				<span class="badge">Colaboración</span>
+			)}
+			<a class="project-card-link" href={`/proyectos/${project.slug}`}>
+				<span>Ver Proyecto<span class="sr-only">: {project.title}</span></span>
+				<ArrowRight size={17} aria-hidden="true" />
+			</a>
+		</div>
 	</div>
 </article>

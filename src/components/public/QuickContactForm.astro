@@ -1,5 +1,6 @@
 ---
 import { Send } from '@lucide/astro';
+import StatusMessages from '../ui/StatusMessages.astro';
 import { createSignedFormToken } from '../../server/security';
 
 interface Props {
@@ -30,17 +31,14 @@ const errorText = errorCode
 	<h3>Contacto rápido</h3>
 	<p>Déjame tu mensaje y el canal por el que prefieres conversar.</p>
 
-	{sent && (
-		<p class="alert alert-status" role="status">
-			Tu consulta fue recibida correctamente. Te responderé a la brevedad.
-		</p>
-	)}
-
-	{errorText && (
-		<p class="alert alert-error" role="alert">
-			{errorText}
-		</p>
-	)}
+	<StatusMessages
+		statusMessage={
+			sent
+				? 'Tu consulta fue recibida correctamente. Te responderé a la brevedad.'
+				: null
+		}
+		errorMessage={errorText}
+	/>
 
 	<form class="form-stack" method="POST" action="/api/contacto">
 		<input type="hidden" name="return_to" value={returnTo} />

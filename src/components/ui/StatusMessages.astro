@@ -1,0 +1,37 @@
+---
+interface Props {
+	statusMessage?: string | null;
+	warningMessage?: string | null;
+	errorMessage?: string | null;
+	floating?: boolean;
+}
+
+const {
+	statusMessage = null,
+	warningMessage = null,
+	errorMessage = null,
+	floating = true,
+} = Astro.props;
+
+const hasMessages = Boolean(statusMessage || warningMessage || errorMessage);
+---
+
+{hasMessages && (
+	<div class={floating ? 'toast-stack' : 'inline-status-stack'} aria-live="polite">
+		{statusMessage && (
+			<p class={floating ? 'alert alert-status toast-pill' : 'alert alert-status'} role="status">
+				{statusMessage}
+			</p>
+		)}
+		{warningMessage && (
+			<p class={floating ? 'alert alert-warning toast-pill' : 'alert alert-warning'} role="status">
+				{warningMessage}
+			</p>
+		)}
+		{errorMessage && (
+			<p class={floating ? 'alert alert-error toast-pill' : 'alert alert-error'} role="alert">
+				{errorMessage}
+			</p>
+		)}
+	</div>
+)}

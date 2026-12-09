@@ -11,6 +11,18 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Mejorado — Refinamiento Post-Hitos (Componentes Clave, `astro-icon`, Paginación y Limpieza)
+- **Iconografía social con `astro-icon` (`src/components/ui/SocialIcon.astro`, `astro.config.mjs`):** Integrado `astro-icon` + `@iconify-json/simple-icons` (SVG inline SSR sin JS en cliente) para WhatsApp, GitHub y LinkedIn en vistas públicas, `/go/tarjeta`, `/dashboard/inquiries` y footer.
+- **Componetización y badge pills flotantes (`StatusMessages.astro`, `Pagination.astro`, `AdminPageHeader.astro`, `AdminKpiGrid.astro`):** Mensajes de estado/advertencia/error flotantes sin JS (`.toast-stack`), cabeceras y grillas KPI semánticas reutilizables (`<dl>` + `<time>`).
+- **Redistribución `/dashboard/*` y paginación GitHub (`github.repo.ts`, `/dashboard/github`):** Ancho equilibrado `.admin-grid-2` (2×2 y 2 columnas en configuración/tecnologías), paginación Zero-JS de 15 repos por página con filtros (`Todos`, `Con documento`, `En métricas`), métricas agregadas globales y pulido completo de microcopy en español.
+- **Footer público compacto y limpieza de mocks (`PublicLayout.astro`, `components.css`, `dev-seed.mjs`, `phase2.public.test.ts`):** Footer reducido y horizontalizado manteniendo áreas táctiles `44px`; datos ficticios eliminados de la BD local y `dev-seed.mjs` depurado a bootstrap mínimo limpio; suite `phase2` autocontenida.
+
+### Añadido — Fase 5 (Motor GitHub App Sync — Hito 2 Completo)
+- **Cliente oficial `@octokit/app` y parser `PORTFOLIO.md` (`src/server/github/client.ts`, `portfolio-doc.ts`):** Autenticación JWT RS256 + Installation Tokens, descubrimiento REST (`/app/installations`, `/installation/repositories`), lotes GraphQL `nodes(ids:)` con precedencia estricta `PORTFOLIO.md` → `.github/portfolio.md`, validación de URLs HTTP/HTTPS y bloqueo de rutas de imagen inseguras.
+- **Orquestador idempotente y repositorio (`src/server/github/sync-service.ts`, `github.repo.ts`):** Serialización con MySQL `GET_LOCK('portfolio_github_sync', 0)`, expiración de `sync_logs` en `running > 5 min` como `failed`, preservación de `is_hidden` en lenguajes, protección editorial de `sync_mode = 'manual_override'`, incrementalidad por SHA (`portfolio_doc_sha`, `cover_source_blob_sha`, `source_blob_sha`) y límite máximo de 5 imágenes WebP nuevas en sync global (galería completa en sync individual).
+- **Interfaz administrativa (`/dashboard/github` y `POST /dashboard/github/sync`):** Botón manual de sincronización global e individual, KPIs, toggle `include_in_language_stats` para `/sobre-mi` y tabla de auditoría `sync_logs`.
+- **Pruebas de concurrencia y timeouts (`tests/phase5.github-sync.test.ts`):** Validación real de `GET_LOCK`, expiración `> 5 min`, tope de 5 imágenes, idempotencia por SHA, `manual_override` y Zero-JS/Tabs (`\t`).
+
 ### Añadido — Fase 4 (Seguridad OWASP, Media WebP, `/login`, `/logout` y Panel `/dashboard/*` — Hito 1 Completo)
 - **Autenticación persistente y CLI (`database/seeds/create-admin.mjs`, `src/server/auth.ts`, `admin-users.repo.ts`):** Alta exclusiva por CLI con **Argon2id**, cookies HMAC-SHA256 con huella parcial de `password_hash` (invalidación inmediata al rotar contraseña), bloqueo persistente en `login_attempts` tras 5 fallos, CSRF vinculado a sesión y validación `Origin`/`Host`.
 - **Middleware OWASP (`src/middleware.ts`, `src/server/middleware-logic.ts`):** Cabeceras `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Content-Security-Policy` estricta sin `script-src 'unsafe-inline'` y guardia `/login`, `POST /logout` y `/dashboard/*`.
@@ -36,9 +48,6 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Persistencia MySQL (`src/server/db.ts` y `src/server/repositories/settings.repo.ts`):** Pool `mysql2/promise`, `query`/`execute` parametrizados, `withTransaction` con `ROLLBACK` garantizado, `withAdvisoryLock` con `GET_LOCK`/`RELEASE_LOCK` en conexión dedicada y lectura resiliente de `site_settings`.
 - **Design System Cian Pizarra (Zero-JS / WCAG AA-AAA):** `src/styles/tokens.css`, `base.css`, `components.css` y `admin.css` con `.title-3d` exclusivo en `<h1>`, `<details>/<summary>` (`Menú ☰`) y tablas admin responsivas en tarjetas móviles.
 - **Layouts base y verificación:** `PublicLayout.astro`, `MinimalCardLayout.astro`, `AdminLayout.astro`, portada inicial en `src/pages/index.astro` y suite automatizada `tests/phase1.foundation.test.ts`.
-
-### Planificado — Hito 2 (Automatización GitHub App: Fase 5)
-- **Fase 5 — Motor GitHub Sync:** Implementar `@octokit/app`, REST + GraphQL `nodes(ids:)`, prioridad `PORTFOLIO.md` → `.github/portfolio.md`, `GET_LOCK`, control de timeouts (`> 5 min`), descarga incremental WebP y estadísticas reales en `/sobre-mi`.
 
 ---
 

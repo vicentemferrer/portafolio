@@ -3,12 +3,12 @@ import {
 	ArrowDown,
 	ArrowRight,
 	LayoutTemplate,
-	MessageCircle,
 	RefreshCw,
 	Settings,
 } from '@lucide/astro';
 import ProjectCard from '../components/public/ProjectCard.astro';
 import QuickContactForm from '../components/public/QuickContactForm.astro';
+import SocialIcon from '../components/ui/SocialIcon.astro';
 import PublicLayout from '../layouts/PublicLayout.astro';
 import { getFeaturedProjects } from '../server/repositories/projects.repo';
 import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
@@ -55,7 +55,7 @@ const errorCode = Astro.url.searchParams.get('error');
 					target={whatsappUrl ? '_blank' : undefined}
 					rel={whatsappUrl ? 'noopener noreferrer' : undefined}
 				>
-					<MessageCircle size={18} aria-hidden="true" />
+					<SocialIcon brand="whatsapp" size={18} />
 					<span>Hablar por WhatsApp</span>
 				</a>
 			</div>
@@ -171,7 +171,7 @@ const errorCode = Astro.url.searchParams.get('error');
 						target={whatsappUrl ? '_blank' : undefined}
 						rel={whatsappUrl ? 'noopener noreferrer' : undefined}
 					>
-						<MessageCircle size={18} aria-hidden="true" />
+						<SocialIcon brand="whatsapp" size={18} />
 						<span>Escribir por WhatsApp</span>
 					</a>
 					<a class="btn btn-ghost" href="/cotizar">

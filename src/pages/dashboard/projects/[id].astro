@@ -1,11 +1,13 @@
 ---
-import { ArrowLeft, Eye, ImagePlus, Save, Trash } from '@lucide/astro';
+import { Eye, ImagePlus, Save, Trash } from '@lucide/astro';
+import AdminPageHeader from '../../../components/admin/AdminPageHeader.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { parseAdminProjectFormData } from '../../../server/admin-project-form';
 import {
 	deleteStorageFileIfExists,
 	saveProjectImageUpload,
 } from '../../../server/media';
+import { resolveProjectCover } from '../../../server/project-cover';
 import {
 	addProjectMediaItem,
 	deleteProjectMediaItem,
@@ -114,6 +116,7 @@ if (okCode === 'creado') {
 
 const technologies = await listAllTechnologies();
 const selectedTechIds = new Set(project?.technologies.map((t) => t.id) ?? []);
+const resolvedCover = project ? resolveProjectCover(project) : null;
 ---
 
 <AdminLayout
@@ -132,32 +135,30 @@ const selectedTechIds = new Set(project?.technologies.map((t) => t.id) ?? []);
 		</div>
 	) : (
 		<div class="form-stack">
-			<div class="admin-page-header">
-				<div>
-					<a class="breadcrumb" href="/dashboard/projects">
-						<ArrowLeft size={16} aria-hidden="true" />
-						<span>Volver a Proyectos</span>
-					</a>
-					<h1 class="title-3d">{project.title}</h1>
-				</div>
-
+			<AdminPageHeader
+				title={project.title}
+				backHref="/dashboard/projects"
+				backLabel="Volver a Proyectos"
+			>
 				<a
+					slot="actions"
 					class="btn btn-secondary"
 					href={`/proyectos/${project.slug}${project.isPublished ? '' : '?preview=1'}`}
 					target="_blank"
 					rel="noopener noreferrer"
 				>
 					<Eye size={18} aria-hidden="true" />
-					<span>{project.isPublished ? 'Ver publicado' : 'Ver vista previa (?preview=1)'}</span>
+					<span>{project.isPublished ? 'Ver publicado' : 'Vista previa'}</span>
 				</a>
-			</div>
+			</AdminPageHeader>
 
-			<form class="card form-stack" method="POST" action={`/dashboard/projects/${project.id}`}>
-				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
-				<input type="hidden" name="action" value="update_project" />
+			<section class="card" aria-labelledby="datos-editoriales-titulo">
+				<h2 id="datos-editoriales-titulo">Datos editoriales y SEO</h2>
+				<form class="form-stack" method="POST" action={`/dashboard/projects/${project.id}`}>
+					<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+					<input type="hidden" name="action" value="update_project" />
 
-				<h2>Datos editoriales y SEO</h2>
-				<div class="admin-form-grid">
+					<div class="admin-form-grid">
 					<div class="form-field">
 						<label for="ed-title">Título</label>
 						<input id="ed-title" class="input" type="text" name="title" required value={project.title} />
@@ -306,20 +307,23 @@ const selectedTechIds = new Set(project?.technologies.map((t) => t.id) ?? []);
 					</div>
 				</fieldset>
 
-				<div class="actions-row">
-					<label class="choice-card">
-						<input type="checkbox" name="is_published" value="1" checked={project.isPublished} />
-						<span>Publicado</span>
-					</label>
-					<label class="choice-card">
-						<input type="checkbox" name="is_featured" value="1" checked={project.isFeatured} />
-						<span>Destacado en portada</span>
-					</label>
-					<label class="choice-card">
-						<input type="checkbox" name="show_repo_link" value="1" checked={project.showRepoLink} />
-						<span>Mostrar enlace de repositorio públicamente</span>
-					</label>
-				</div>
+				<fieldset class="quote-fieldset">
+					<legend>Visibilidad y publicación</legend>
+					<div class="actions-row">
+						<label class="choice-card">
+							<input type="checkbox" name="is_published" value="1" checked={project.isPublished} />
+							<span>Publicado</span>
+						</label>
+						<label class="choice-card">
+							<input type="checkbox" name="is_featured" value="1" checked={project.isFeatured} />
+							<span>Destacado en portada</span>
+						</label>
+						<label class="choice-card">
+							<input type="checkbox" name="show_repo_link" value="1" checked={project.showRepoLink} />
+							<span>Mostrar enlace de repositorio públicamente</span>
+						</label>
+					</div>
+				</fieldset>
 
 				<div>
 					<button class="btn btn-primary" type="submit">
@@ -327,14 +331,24 @@ const selectedTechIds = new Set(project?.technologies.map((t) => t.id) ?? []);
 						<span>Guardar cambios</span>
 					</button>
 				</div>
-			</form>
+				</form>
+			</section>
 
 			<section class="card" aria-labelledby="portada-titulo">
 				<h2 id="portada-titulo">Imagen de portada (WebP automático &lt;= 5 MB)</h2>
-				{project.coverImagePath && (
-					<div style="margin-bottom: 1rem;">
-						<img class="admin-media-thumb" src={project.coverImagePath} alt={`Portada de ${project.title}`} />
-					</div>
+				{resolvedCover && (
+					<figure class="admin-media-figure" style="margin-bottom: 1rem;">
+						<img
+							class="admin-media-thumb"
+							src={resolvedCover.src}
+							alt={resolvedCover.isFallback ? '' : `Portada de ${project.title}`}
+						/>
+						{resolvedCover.isFallback && (
+							<figcaption class="form-hint">
+								Sin portada propia (usando respaldo estándar: {resolvedCover.presetLabel}).
+							</figcaption>
+						)}
+					</figure>
 				)}
 
 				<form
@@ -396,23 +410,32 @@ const selectedTechIds = new Set(project?.technologies.map((t) => t.id) ?? []);
 				</form>
 
 				{project.media.length > 0 && (
-					<div class="grid-auto">
-						{project.media.map((item) => (
-							<div class="card-elevated form-stack">
-								<img class="admin-media-thumb" src={item.filePath} alt={item.altText} />
-								<p style="margin-bottom: 0;"><strong>{item.caption || item.altText}</strong></p>
-								<form method="POST" action={`/dashboard/projects/${project.id}`}>
-									<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
-									<input type="hidden" name="action" value="delete_media" />
-									<input type="hidden" name="media_id" value={String(item.id)} />
-									<button class="btn btn-danger" type="submit">
-										<Trash size={16} aria-hidden="true" />
-										<span>Eliminar captura</span>
-									</button>
-								</form>
-							</div>
-						))}
-					</div>
+					<ul class="grid-auto">
+						{project.media.map((item) => {
+							const itemLabel = item.caption || item.altText;
+							return (
+								<li class="card-elevated form-stack">
+									<figure class="admin-media-figure">
+										<img class="admin-media-thumb" src={item.filePath} alt={item.altText} />
+										<figcaption><strong>{itemLabel}</strong></figcaption>
+									</figure>
+									<form method="POST" action={`/dashboard/projects/${project.id}`}>
+										<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+										<input type="hidden" name="action" value="delete_media" />
+										<input type="hidden" name="media_id" value={String(item.id)} />
+										<button
+											class="btn btn-danger"
+											type="submit"
+											aria-label={`Eliminar captura: ${itemLabel}`}
+										>
+											<Trash size={16} aria-hidden="true" />
+											<span>Eliminar captura</span>
+										</button>
+									</form>
+								</li>
+							);
+						})}
+					</ul>
 				)}
 			</section>
 		</div>

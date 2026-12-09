@@ -1,0 +1,420 @@
+import { Database, type DbPoolLike } from '../db';
+import {
+	deleteStorageFileIfExists,
+	saveProjectImageUpload,
+	type UploadableFileLike,
+} from '../media';
+import {
+	createSyncLog,
+	expireStaleSyncLogs,
+	finishSyncLog,
+	getExistingProjectSyncState,
+	getGithubRepositoryById,
+	getProjectMediaShas,
+	markMissingReposInaccessible,
+	syncProjectFromPortfolioDoc,
+	syncRepositoryLanguages,
+	updateProjectCoverFromSync,
+	upsertGithubInstallation,
+	upsertGithubRepository,
+	upsertSyncedProjectMedia,
+} from '../repositories/github.repo';
+import {
+	createGitHubAppClient,
+	type GitHubClientLike,
+	type GitHubRestRepoInfo,
+} from './client';
+import { parsePortfolioDoc, selectPortfolioDoc } from './portfolio-doc';
+
+export const SYNC_LOCK_NAME = 'portfolio_github_sync';
+export const GLOBAL_IMAGE_DOWNLOAD_CAP = 5;
+export const STALE_SYNC_TIMEOUT_MINUTES = 5;
+
+export interface RunGitHubSyncOptions {
+	scope: 'all' | 'repository';
+	repositoryId?: number | null;
+	triggeredByUserId?: number | null;
+	client?: GitHubClientLike;
+	poolOverride?: DbPoolLike;
+	storageRoot?: string;
+}
+
+export interface RunGitHubSyncResult {
+	status: 'busy' | 'success' | 'partial' | 'failed';
+	syncLogId?: number;
+	reposScanned: number;
+	projectsUpdated: number;
+	imagesDownloaded: number;
+	rateLimitRemaining: number | null;
+	errors: string[];
+}
+
+// Orquesta sincronización incremental e idempotente protegida por GET_LOCK y timeout > 5 min.
+export async function runGitHubSync(
+	options: RunGitHubSyncOptions,
+): Promise<RunGitHubSyncResult> {
+	await expireStaleSyncLogs(STALE_SYNC_TIMEOUT_MINUTES, options.poolOverride);
+
+	const client = options.client ?? (await createGitHubAppClient());
+
+	const lockResult = await Database.getInstance().withAdvisoryLock<RunGitHubSyncResult>(
+		SYNC_LOCK_NAME,
+		0,
+		async () => {
+			const scope = options.scope === 'repository' ? 'repository' : 'all';
+			const syncLogId = await createSyncLog(
+				{
+					scope,
+					repositoryId: scope === 'repository' ? (options.repositoryId ?? null) : null,
+					triggeredByUserId: options.triggeredByUserId ?? null,
+				},
+				options.poolOverride,
+			);
+
+			let reposScanned = 0;
+			let projectsUpdated = 0;
+			let imagesDownloaded = 0;
+			let rateLimitRemaining: number | null = null;
+			const errors: string[] = [];
+
+			const imageCap = scope === 'all' ? GLOBAL_IMAGE_DOWNLOAD_CAP : Number.POSITIVE_INFINITY;
+
+			try {
+				if (scope === 'repository') {
+					const targetRepo = options.repositoryId
+						? await getGithubRepositoryById(options.repositoryId, options.poolOverride)
+						: null;
+
+					if (!targetRepo) {
+						throw new Error('Repositorio no encontrado para sincronización individual.');
+					}
+
+					const allInstRepos = await client.listInstallationRepositories(
+						targetRepo.githubInstallationId,
+					);
+					const matchedRest = allInstRepos.find(
+						(item) =>
+							item.githubRepoId === targetRepo.githubRepoId ||
+							item.fullName === targetRepo.fullName,
+					);
+
+					if (!matchedRest) {
+						throw new Error(
+							`El repositorio ${targetRepo.fullName} ya no es accesible en la instalación GitHub.`,
+						);
+					}
+
+					const batch = await client.fetchRepositoriesGraphQL(
+						targetRepo.githubInstallationId,
+						[matchedRest.githubNodeId],
+					);
+					rateLimitRemaining = batch.rateLimitRemaining;
+
+					const res = await syncSingleRepository({
+						client,
+						githubInstallationId: targetRepo.githubInstallationId,
+						installationDbId: targetRepo.installationDbId,
+						restRepo: matchedRest,
+						graphqlData: batch.reposByNodeId.get(matchedRest.githubNodeId),
+						scope,
+						remainingImageBudget: Number.POSITIVE_INFINITY,
+						poolOverride: options.poolOverride,
+						storageRoot: options.storageRoot,
+					});
+
+					reposScanned = 1;
+					if (res.projectUpdated) {
+						projectsUpdated += 1;
+					}
+					imagesDownloaded += res.imagesDownloaded;
+					errors.push(...res.errors);
+				} else {
+					const installations = await client.listInstallations();
+
+					for (const inst of installations) {
+						const installationDbId = await upsertGithubInstallation(
+							inst,
+							options.poolOverride,
+						);
+						const restRepos = await client.listInstallationRepositories(
+							inst.githubInstallationId,
+						);
+
+						await markMissingReposInaccessible(
+							installationDbId,
+							restRepos.map((r) => r.githubRepoId),
+							options.poolOverride,
+						);
+
+						const batch = await client.fetchRepositoriesGraphQL(
+							inst.githubInstallationId,
+							restRepos.map((r) => r.githubNodeId),
+						);
+						if (batch.rateLimitRemaining !== null) {
+							rateLimitRemaining = batch.rateLimitRemaining;
+						}
+
+						for (const restRepo of restRepos) {
+							reposScanned += 1;
+							const budget = Math.max(0, imageCap - imagesDownloaded);
+							const res = await syncSingleRepository({
+								client,
+								githubInstallationId: inst.githubInstallationId,
+								installationDbId,
+								restRepo,
+								graphqlData: batch.reposByNodeId.get(restRepo.githubNodeId),
+								scope,
+								remainingImageBudget: budget,
+								poolOverride: options.poolOverride,
+								storageRoot: options.storageRoot,
+							});
+							if (res.projectUpdated) {
+								projectsUpdated += 1;
+							}
+							imagesDownloaded += res.imagesDownloaded;
+							errors.push(...res.errors);
+						}
+					}
+				}
+
+				const finalStatus: 'success' | 'partial' = errors.length > 0 ? 'partial' : 'success';
+				await finishSyncLog(
+					syncLogId,
+					{
+						status: finalStatus,
+						reposScanned,
+						projectsUpdated,
+						rateLimitRemaining,
+						errorMessage: errors.length > 0 ? errors.join('\n') : null,
+					},
+					options.poolOverride,
+				);
+
+				return {
+					status: finalStatus,
+					syncLogId,
+					reposScanned,
+					projectsUpdated,
+					imagesDownloaded,
+					rateLimitRemaining,
+					errors,
+				};
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : 'Error inesperado en sync.';
+				errors.push(msg);
+				await finishSyncLog(
+					syncLogId,
+					{
+						status: 'failed',
+						reposScanned,
+						projectsUpdated,
+						rateLimitRemaining,
+						errorMessage: errors.join('\n'),
+					},
+					options.poolOverride,
+				);
+
+				return {
+					status: 'failed',
+					syncLogId,
+					reposScanned,
+					projectsUpdated,
+					imagesDownloaded,
+					rateLimitRemaining,
+					errors,
+				};
+			}
+		},
+		options.poolOverride,
+	);
+
+	if (!lockResult.acquired) {
+		return {
+			status: 'busy',
+			reposScanned: 0,
+			projectsUpdated: 0,
+			imagesDownloaded: 0,
+			rateLimitRemaining: null,
+			errors: ['Ya existe una sincronización con GitHub en curso.'],
+		};
+	}
+
+	return lockResult.result;
+}
+
+function bufferToUploadFile(buffer: Buffer): UploadableFileLike {
+	return {
+		size: buffer.byteLength,
+		arrayBuffer: async () => Uint8Array.from(buffer).buffer,
+	};
+}
+
+async function syncSingleRepository(params: {
+	client: GitHubClientLike;
+	githubInstallationId: number;
+	installationDbId: number;
+	restRepo: GitHubRestRepoInfo;
+	graphqlData: Awaited<ReturnType<GitHubClientLike['fetchRepositoriesGraphQL']>>['reposByNodeId'] extends Map<string, infer V>
+		? V | undefined
+		: never;
+	scope: 'all' | 'repository';
+	remainingImageBudget: number;
+	poolOverride?: DbPoolLike;
+	storageRoot?: string;
+}): Promise<{ projectUpdated: boolean; imagesDownloaded: number; errors: string[] }> {
+	const errors: string[] = [];
+	let projectUpdated = false;
+	let imagesDownloaded = 0;
+
+	const selectedDoc = selectPortfolioDoc(
+		params.graphqlData?.rootPortfolioDoc ?? null,
+		params.graphqlData?.githubPortfolioDoc ?? null,
+	);
+
+	const { id: repoDbId, previousDocSha } = await upsertGithubRepository(
+		params.installationDbId,
+		params.restRepo,
+		{
+			latestVersion: params.graphqlData?.latestVersion ?? null,
+			hasPortfolioDoc: Boolean(selectedDoc),
+			portfolioDocPath: selectedDoc?.path ?? null,
+			portfolioDocSha: selectedDoc?.oid ?? null,
+		},
+		params.poolOverride,
+	);
+
+	if (params.graphqlData) {
+		await syncRepositoryLanguages(
+			repoDbId,
+			params.graphqlData.languages,
+			params.poolOverride,
+		);
+	}
+
+	if (!selectedDoc) {
+		return { projectUpdated: false, imagesDownloaded: 0, errors };
+	}
+
+	const parsedDoc = parsePortfolioDoc(selectedDoc.text);
+	const existingState = await getExistingProjectSyncState(repoDbId, params.poolOverride);
+	const docUnchanged = Boolean(existingState && previousDocSha === selectedDoc.oid);
+
+	let projectState = existingState;
+	if (!docUnchanged || params.scope === 'repository' || !existingState) {
+		projectState = await syncProjectFromPortfolioDoc(
+			repoDbId,
+			params.restRepo,
+			parsedDoc,
+			params.graphqlData?.topics ?? [],
+			params.poolOverride,
+		);
+		projectUpdated = projectState.updated;
+	}
+
+	if (!projectState) {
+		return { projectUpdated, imagesDownloaded, errors };
+	}
+
+	// Si el proyecto está en manual_override o no queda presupuesto global de imágenes, respetamos límites.
+	if (projectState.syncMode === 'manual_override') {
+		return { projectUpdated, imagesDownloaded, errors };
+	}
+
+	// 1) Portada incremental (respetando tope global en sync='all')
+	if (parsedDoc.coverPath && imagesDownloaded < params.remainingImageBudget) {
+		const skipCoverFetch = docUnchanged && Boolean(projectState.coverSourceBlobSha);
+		if (!skipCoverFetch) {
+			try {
+				const blob = await params.client.fetchRepoFileBlob(
+					params.githubInstallationId,
+					params.restRepo.owner,
+					params.restRepo.name,
+					params.restRepo.defaultBranch,
+					parsedDoc.coverPath,
+				);
+				if (blob && blob.oid !== projectState.coverSourceBlobSha) {
+					const saved = await saveProjectImageUpload(bufferToUploadFile(blob.buffer), {
+						storageRoot: params.storageRoot,
+						prefix: `${projectState.slug}-cover`,
+					});
+					const prevCover = projectState.coverImagePath;
+					await updateProjectCoverFromSync(
+						projectState.projectId,
+						saved.publicUrl,
+						parsedDoc.coverPath,
+						blob.oid,
+						params.poolOverride,
+					);
+					if (prevCover && prevCover.startsWith('/media/')) {
+						await deleteStorageFileIfExists('media', prevCover, params.storageRoot);
+					}
+					imagesDownloaded += 1;
+				}
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : 'Error procesando portada';
+				errors.push(`${params.restRepo.fullName} (portada): ${msg}`);
+			}
+		}
+	}
+
+	// 2) Galería incremental por source_blob_sha
+	if (parsedDoc.gallery.length > 0 && imagesDownloaded < params.remainingImageBudget) {
+		const existingMedia = await getProjectMediaShas(projectState.projectId, params.poolOverride);
+
+		for (let idx = 0; idx < parsedDoc.gallery.length; idx += 1) {
+			if (imagesDownloaded >= params.remainingImageBudget) {
+				break;
+			}
+			const item = parsedDoc.gallery[idx];
+			const current = existingMedia.get(item.path);
+			if (docUnchanged && current?.sourceBlobSha) {
+				continue;
+			}
+
+			try {
+				const blob = await params.client.fetchRepoFileBlob(
+					params.githubInstallationId,
+					params.restRepo.owner,
+					params.restRepo.name,
+					params.restRepo.defaultBranch,
+					item.path,
+				);
+				if (!blob) {
+					continue;
+				}
+				if (current && current.sourceBlobSha === blob.oid) {
+					continue;
+				}
+
+				const saved = await saveProjectImageUpload(bufferToUploadFile(blob.buffer), {
+					storageRoot: params.storageRoot,
+					prefix: `${projectState.slug}-gal`,
+				});
+
+				await upsertSyncedProjectMedia(
+					projectState.projectId,
+					current?.id ?? null,
+					{
+						filePath: saved.publicUrl,
+						altText: item.alt,
+						caption: item.caption,
+						sourceRepoPath: item.path,
+						sourceBlobSha: blob.oid,
+						displayOrder: idx + 1,
+					},
+					params.poolOverride,
+				);
+
+				if (current?.filePath && current.filePath.startsWith('/media/')) {
+					await deleteStorageFileIfExists('media', current.filePath, params.storageRoot);
+				}
+				imagesDownloaded += 1;
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : 'Error procesando captura';
+				errors.push(`${params.restRepo.fullName} (${item.path}): ${msg}`);
+			}
+		}
+	}
+
+	return { projectUpdated, imagesDownloaded, errors };
+}

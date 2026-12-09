@@ -1,5 +1,6 @@
 ---
 import { Plus, Save } from '@lucide/astro';
+import AdminPageHeader from '../../components/admin/AdminPageHeader.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import type { TechnologyKind } from '../../server/repositories/projects.repo';
 import {
@@ -52,6 +53,14 @@ const [technologies, repoLanguages] = await Promise.all([
 	listAllTechnologies(),
 	listRepositoryLanguagesSummary(),
 ]);
+
+const TECH_KIND_LABELS: Record<string, string> = {
+	language: 'Lenguaje',
+	framework: 'Framework',
+	database: 'Base de datos',
+	platform: 'Plataforma',
+	tool: 'Herramienta',
+};
 ---
 
 <AdminLayout
@@ -63,54 +72,45 @@ const [technologies, repoLanguages] = await Promise.all([
 	csrfToken={Astro.locals.csrfToken}
 	adminEmail={Astro.locals.adminUser?.email}
 >
-	<div class="admin-page-header">
-		<div>
-			<span class="eyebrow">ADMINISTRACIÓN // CATÁLOGO Y LENGUAJES</span>
-			<h1 class="title-3d">Tecnologías</h1>
-		</div>
-	</div>
+	<AdminPageHeader eyebrow="ADMINISTRACIÓN // CATÁLOGO Y LENGUAJES" title="Tecnologías" />
 
 	<div class="form-stack">
 		<section class="card" aria-labelledby="nueva-tech-titulo">
 			<h2 id="nueva-tech-titulo">Agregar o actualizar tecnología</h2>
-			<form class="form-stack" method="POST" action="/dashboard/technologies">
+			<form class="admin-form-bar" method="POST" action="/dashboard/technologies">
 				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 				<input type="hidden" name="action" value="upsert_tech" />
 
-				<div class="admin-form-grid">
-					<div class="form-field">
-						<label for="tech-name">Nombre</label>
-						<input id="tech-name" class="input" type="text" name="name" required placeholder="Ej: Astro" />
-					</div>
-
-					<div class="form-field">
-						<label for="tech-slug">Slug</label>
-						<input id="tech-slug" class="input" type="text" name="slug" required placeholder="Ej: astro" />
-					</div>
-
-					<div class="form-field">
-						<label for="tech-kind">Tipo</label>
-						<select id="tech-kind" class="select" name="kind">
-							<option value="language">Lenguaje</option>
-							<option value="framework">Framework</option>
-							<option value="database">Base de datos</option>
-							<option value="platform">Plataforma</option>
-							<option value="tool">Herramienta</option>
-						</select>
-					</div>
-
-					<div class="form-field">
-						<label for="tech-color">Color hexadecimal (#RRGGBB)</label>
-						<input id="tech-color" class="input" type="text" name="color_hex" placeholder="#00E5FF" />
-					</div>
+				<div class="form-field">
+					<label for="tech-name">Nombre</label>
+					<input id="tech-name" class="input" type="text" name="name" required placeholder="Ej: Astro" />
 				</div>
 
-				<div>
-					<button class="btn btn-primary" type="submit">
-						<Plus size={18} aria-hidden="true" />
-						<span>Guardar tecnología</span>
-					</button>
+				<div class="form-field">
+					<label for="tech-slug">Slug</label>
+					<input id="tech-slug" class="input" type="text" name="slug" required placeholder="Ej: astro" />
 				</div>
+
+				<div class="form-field">
+					<label for="tech-kind">Tipo</label>
+					<select id="tech-kind" class="select" name="kind">
+						<option value="language">Lenguaje</option>
+						<option value="framework">Framework</option>
+						<option value="database">Base de datos</option>
+						<option value="platform">Plataforma</option>
+						<option value="tool">Herramienta</option>
+					</select>
+				</div>
+
+				<div class="form-field">
+					<label for="tech-color">Color (#RRGGBB)</label>
+					<input id="tech-color" class="input" type="text" name="color_hex" placeholder="#00E5FF" />
+				</div>
+
+				<button class="btn btn-primary" type="submit">
+					<Plus size={18} aria-hidden="true" />
+					<span>Guardar</span>
+				</button>
 			</form>
 		</section>
 
@@ -118,21 +118,37 @@ const [technologies, repoLanguages] = await Promise.all([
 			<h2 id="catalogo-tech-titulo">Catálogo registrado ({technologies.length})</h2>
 			<div class="admin-table-wrap">
 				<table class="admin-table">
+					<caption class="sr-only">Catálogo registrado de tecnologías</caption>
 					<thead>
 						<tr>
-							<th>Nombre</th>
-							<th>Slug</th>
-							<th>Tipo</th>
-							<th>Color</th>
+							<th scope="col">Nombre</th>
+							<th scope="col">Slug</th>
+							<th scope="col">Tipo</th>
+							<th scope="col">Color</th>
 						</tr>
 					</thead>
 					<tbody>
 						{technologies.map((tech) => (
 							<tr>
-								<td data-label="Nombre"><strong>{tech.name}</strong></td>
+								<th scope="row" data-label="Nombre"><strong>{tech.name}</strong></th>
 								<td data-label="Slug"><code>{tech.slug}</code></td>
-								<td data-label="Tipo"><span class="badge">{tech.kind}</span></td>
-								<td data-label="Color">{tech.colorHex ?? 'Por defecto'}</td>
+								<td data-label="Tipo">
+									<span class="badge">{TECH_KIND_LABELS[tech.kind] ?? tech.kind}</span>
+								</td>
+								<td data-label="Color">
+									{tech.colorHex ? (
+										<span class="color-swatch-cell">
+											<span
+												class="color-swatch"
+												style={`background-color: ${tech.colorHex};`}
+												aria-hidden="true"
+											></span>
+											<code>{tech.colorHex}</code>
+										</span>
+									) : (
+										<span class="form-hint">Automático</span>
+									)}
+								</td>
 							</tr>
 						))}
 					</tbody>
@@ -145,28 +161,29 @@ const [technologies, repoLanguages] = await Promise.all([
 			<p>Oculta lenguajes auxiliares para mantener limpias las métricas públicas en /sobre-mi.</p>
 
 			{repoLanguages.length === 0 ? (
-				<p class="form-hint">No hay lenguajes registrados en repository_languages.</p>
+				<p class="form-hint">Aún no hay lenguajes sincronizados desde GitHub.</p>
 			) : (
 				<div class="admin-table-wrap">
 					<table class="admin-table">
+						<caption class="sr-only">Lenguajes detectados en repositorios de GitHub</caption>
 						<thead>
 							<tr>
-								<th>Lenguaje</th>
-								<th>Repos</th>
-								<th>Bytes totales</th>
-								<th>Estado público</th>
-								<th>Acción</th>
+								<th scope="col">Lenguaje</th>
+								<th scope="col">Repos</th>
+								<th scope="col">Bytes totales</th>
+								<th scope="col">Estado público</th>
+								<th scope="col">Acción</th>
 							</tr>
 						</thead>
 						<tbody>
 							{repoLanguages.map((lang) => (
 								<tr>
-									<td data-label="Lenguaje">
+									<th scope="row" data-label="Lenguaje">
 										<strong>{lang.language}</strong>
 										{lang.technologyName && (
 											<div class="form-hint">Mapeado a {lang.technologyName}</div>
 										)}
-									</td>
+									</th>
 									<td data-label="Repos">{lang.reposCount}</td>
 									<td data-label="Bytes">{lang.totalBytes.toLocaleString('es-CL')}</td>
 									<td data-label="Estado público">
@@ -180,7 +197,11 @@ const [technologies, repoLanguages] = await Promise.all([
 											<input type="hidden" name="action" value="toggle_language_hidden" />
 											<input type="hidden" name="language" value={lang.language} />
 											<input type="hidden" name="next_hidden" value={lang.isHidden ? '0' : '1'} />
-											<button class="btn btn-secondary" type="submit">
+											<button
+												class="btn btn-secondary"
+												type="submit"
+												aria-label={`${lang.isHidden ? 'Mostrar' : 'Ocultar'} ${lang.language} en /sobre-mi`}
+											>
 												<Save size={16} aria-hidden="true" />
 												<span>{lang.isHidden ? 'Mostrar' : 'Ocultar'}</span>
 											</button>

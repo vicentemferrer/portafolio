@@ -1,5 +1,6 @@
 ---
-import { ArrowRight, Download, MessageCircle } from '@lucide/astro';
+import { ArrowRight, Download } from '@lucide/astro';
+import SocialIcon from '../components/ui/SocialIcon.astro';
 import PublicLayout from '../layouts/PublicLayout.astro';
 import { getLanguageStatsSafe } from '../server/repositories/languages.repo';
 import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
@@ -84,7 +85,7 @@ const steps = [
 							target={whatsappUrl ? '_blank' : undefined}
 							rel={whatsappUrl ? 'noopener noreferrer' : undefined}
 						>
-							<MessageCircle size={18} aria-hidden="true" />
+							<SocialIcon brand="whatsapp" size={18} />
 							<span>Hablar por WhatsApp</span>
 						</a>
 					</div>
@@ -99,7 +100,7 @@ const steps = [
 			<ol class="process-steps">
 				{steps.map((step) => (
 					<li class="process-step-card">
-						<span class="process-step-num">{step.num}</span>
+						<span class="process-step-num" aria-hidden="true">{step.num}</span>
 						<h3>{step.title}</h3>
 						<p style="margin-bottom: 0;">{step.body}</p>
 					</li>
@@ -117,51 +118,62 @@ const steps = [
 			</p>
 
 			{languageStats.length > 0 ? (
-				<div class="lang-grid" style="margin-top: 1.25rem;">
+				<ul class="lang-grid" style="margin-top: 1.25rem;">
 					{languageStats.map((stat) => {
 						const pct = Math.max(0, Math.min(100, Number(stat.bytesPct) || 0));
 						const canFilter = stat.publishedProjectsCount > 0 && Boolean(stat.techSlug);
-						const accentColor = stat.colorHex || 'var(--accent-neon)';
+						const safeHex =
+							stat.colorHex && /^#[0-9A-Fa-f]{6}$/.test(stat.colorHex) ? stat.colorHex : null;
+						const accentColor = safeHex || 'var(--accent-neon)';
 
-						return canFilter && stat.techSlug ? (
-							<a
-								class="lang-card lang-card-link"
-								href={`/proyectos?tech=${encodeURIComponent(stat.techSlug)}`}
-							>
-								<span class="lang-card-title">{stat.language}</span>
-								<div class="lang-progress-track" aria-hidden="true">
+						return (
+							<li>
+								{canFilter && stat.techSlug ? (
+									<a
+										class={safeHex ? 'lang-card lang-card-link tech-accent' : 'lang-card lang-card-link'}
+										style={safeHex ? `--tech-color: ${safeHex};` : undefined}
+										href={`/proyectos?tech=${encodeURIComponent(stat.techSlug)}`}
+									>
+										<span class="lang-card-title">{stat.language}</span>
+										<div class="lang-progress-track" aria-hidden="true">
+											<div
+												class="lang-progress-bar"
+												style={`width: ${pct}%; background-color: ${accentColor};`}
+											></div>
+										</div>
+										<p class="lang-meta">
+											{pct.toFixed(1)}% · {stat.reposCount}{' '}
+											{stat.reposCount === 1 ? 'repositorio' : 'repositorios'}
+										</p>
+										<span class="lang-cta">
+											Ver {stat.publishedProjectsCount}{' '}
+											{stat.publishedProjectsCount === 1 ? 'proyecto' : 'proyectos'}{' '}
+											<span aria-hidden="true">→</span>
+										</span>
+									</a>
+								) : (
 									<div
-										class="lang-progress-bar"
-										style={`width: ${pct}%; background-color: ${accentColor};`}
-									></div>
-								</div>
-								<p class="lang-meta">
-									{pct.toFixed(1)}% · {stat.reposCount}{' '}
-									{stat.reposCount === 1 ? 'repositorio' : 'repositorios'}
-								</p>
-								<span class="lang-cta">
-									Ver {stat.publishedProjectsCount}{' '}
-									{stat.publishedProjectsCount === 1 ? 'proyecto' : 'proyectos'} →
-								</span>
-							</a>
-						) : (
-							<div class="lang-card lang-card-static">
-								<span class="lang-card-title">{stat.language}</span>
-								<div class="lang-progress-track" aria-hidden="true">
-									<div
-										class="lang-progress-bar"
-										style={`width: ${pct}%; background-color: ${accentColor};`}
-									></div>
-								</div>
-								<p class="lang-meta">
-									{pct.toFixed(1)}% · {stat.reposCount}{' '}
-									{stat.reposCount === 1 ? 'repositorio' : 'repositorios'}
-								</p>
-								<p class="lang-static-note">Uso interno / repositorios privados</p>
-							</div>
+										class={safeHex ? 'lang-card lang-card-static tech-accent' : 'lang-card lang-card-static'}
+										style={safeHex ? `--tech-color: ${safeHex};` : undefined}
+									>
+										<span class="lang-card-title">{stat.language}</span>
+										<div class="lang-progress-track" aria-hidden="true">
+											<div
+												class="lang-progress-bar"
+												style={`width: ${pct}%; background-color: ${accentColor};`}
+											></div>
+										</div>
+										<p class="lang-meta">
+											{pct.toFixed(1)}% · {stat.reposCount}{' '}
+											{stat.reposCount === 1 ? 'repositorio' : 'repositorios'}
+										</p>
+										<p class="lang-static-note">Uso interno / repositorios privados</p>
+									</div>
+								)}
+							</li>
 						);
 					})}
-				</div>
+				</ul>
 			) : (
 				<div class="card">
 					<p style="margin-bottom: 0;">

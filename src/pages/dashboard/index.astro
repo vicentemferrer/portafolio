@@ -1,10 +1,50 @@
 ---
-import { ArrowRight, FolderKanban, Inbox, Settings, Sparkles } from '@lucide/astro';
+import { ArrowRight, FolderKanban, Inbox, Plus, Settings, Sparkles } from '@lucide/astro';
+import AdminKpiGrid from '../../components/admin/AdminKpiGrid.astro';
+import AdminPageHeader from '../../components/admin/AdminPageHeader.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { getAdminDashboardStats } from '../../server/repositories/projects.repo';
 
 const stats = await getAdminDashboardStats();
 const newInquiriesCount = Astro.locals.newInquiriesCount ?? stats.newInquiries;
+
+const SYNC_STATUS_LABELS: Record<string, string> = {
+	success: 'Correcto',
+	partial: 'Parcial',
+	running: 'En curso',
+	failed: 'Error',
+};
+
+const kpiItems = [
+	{
+		label: 'Repositorios sincronizados',
+		value: stats.totalRepos,
+		href: '/dashboard/github',
+		linkLabel: 'Ver repositorios',
+	},
+	{
+		label: 'Proyectos publicados / total',
+		value: `${stats.publishedProjects} / ${stats.totalProjects}`,
+		hint: `${stats.featuredProjects} destacados en portada`,
+	},
+	{
+		label: 'Consultas nuevas',
+		value: stats.newInquiries,
+		href: '/dashboard/inquiries',
+		linkLabel: 'Revisar bandeja',
+	},
+	{
+		label: 'Último GitHub Sync',
+		value: stats.lastSync
+			? (SYNC_STATUS_LABELS[stats.lastSync.status] ?? stats.lastSync.status)
+			: 'Sin ejecuciones',
+		hint: stats.lastSync
+			? new Date(stats.lastSync.startedAt).toLocaleString('es-CL')
+			: 'Sin sincronizaciones aún',
+		datetime: stats.lastSync ? new Date(stats.lastSync.startedAt).toISOString() : undefined,
+		compactValue: true,
+	},
+];
 ---
 
 <AdminLayout
@@ -14,90 +54,69 @@ const newInquiriesCount = Astro.locals.newInquiriesCount ?? stats.newInquiries;
 	csrfToken={Astro.locals.csrfToken}
 	adminEmail={Astro.locals.adminUser?.email}
 >
-	<div class="admin-page-header">
-		<div>
-			<span class="eyebrow">ADMINISTRACIÓN // RESUMEN GENERAL</span>
-			<h1 class="title-3d">Panel de control</h1>
+	<AdminPageHeader eyebrow="ADMINISTRACIÓN // RESUMEN GENERAL" title="Panel de control">
+		<a slot="actions" class="btn btn-primary" href="/dashboard/projects/new">
+			<Plus size={18} aria-hidden="true" />
+			<span>Nuevo proyecto</span>
+		</a>
+	</AdminPageHeader>
+
+	<AdminKpiGrid
+		heading="Indicadores principales"
+		headingId="kpi-resumen-titulo"
+		items={kpiItems}
+	/>
+
+	<section aria-labelledby="accesos-rapidos-titulo">
+		<h2 id="accesos-rapidos-titulo" class="sr-only">Accesos rápidos</h2>
+		<div class="admin-grid-2 is-equal">
+			<article class="card admin-quick-card">
+				<h3>
+					<FolderKanban size={20} aria-hidden="true" />
+					<span>Proyectos y casos de estudio</span>
+				</h3>
+				<p>Publica, ordena, edita slugs con redirección 301 y sube galerías WebP.</p>
+				<a class="project-card-link" href="/dashboard/projects">
+					<span>Gestionar proyectos</span>
+					<ArrowRight size={17} aria-hidden="true" />
+				</a>
+			</article>
+
+			<article class="card admin-quick-card">
+				<h3>
+					<Inbox size={20} aria-hidden="true" />
+					<span>Consultas recibidas</span>
+				</h3>
+				<p>Responde cotizaciones en un clic por WhatsApp o correo y registra notas internas.</p>
+				<a class="project-card-link" href="/dashboard/inquiries">
+					<span>Abrir bandeja</span>
+					<ArrowRight size={17} aria-hidden="true" />
+				</a>
+			</article>
+
+			<article class="card admin-quick-card">
+				<h3>
+					<Sparkles size={20} aria-hidden="true" />
+					<span>Tecnologías y métricas</span>
+				</h3>
+				<p>Administra tu catálogo de tecnologías y oculta lenguajes auxiliares de /sobre-mi.</p>
+				<a class="project-card-link" href="/dashboard/technologies">
+					<span>Configurar tecnologías</span>
+					<ArrowRight size={17} aria-hidden="true" />
+				</a>
+			</article>
+
+			<article class="card admin-quick-card">
+				<h3>
+					<Settings size={20} aria-hidden="true" />
+					<span>Identidad, CV y enlaces</span>
+				</h3>
+				<p>Actualiza datos de contacto, sube tu currículum PDF y gestiona enlaces /go.</p>
+				<a class="project-card-link" href="/dashboard/settings">
+					<span>Ir a configuración</span>
+					<ArrowRight size={17} aria-hidden="true" />
+				</a>
+			</article>
 		</div>
-		<a class="btn btn-primary" href="/dashboard/projects/new">Nuevo proyecto</a>
-	</div>
-
-	<section class="admin-kpi-grid" aria-label="Indicadores principales">
-		<article class="admin-kpi-card">
-			<span class="admin-kpi-label">Repositorios sincronizados</span>
-			<strong class="admin-kpi-value">{stats.totalRepos}</strong>
-		</article>
-
-		<article class="admin-kpi-card">
-			<span class="admin-kpi-label">Proyectos publicados / total</span>
-			<strong class="admin-kpi-value">
-				{stats.publishedProjects} / {stats.totalProjects}
-			</strong>
-			<span class="form-hint">{stats.featuredProjects} destacados en portada</span>
-		</article>
-
-		<article class="admin-kpi-card">
-			<span class="admin-kpi-label">Consultas nuevas</span>
-			<strong class="admin-kpi-value">{stats.newInquiries}</strong>
-			<a href="/dashboard/inquiries">Revisar bandeja →</a>
-		</article>
-
-		<article class="admin-kpi-card">
-			<span class="admin-kpi-label">Último GitHub Sync</span>
-			<strong class="admin-kpi-value" style="font-size: 1.15rem;">
-				{stats.lastSync ? stats.lastSync.status.toUpperCase() : 'Sin ejecuciones'}
-			</strong>
-			<span class="form-hint">
-				{stats.lastSync
-					? new Date(stats.lastSync.startedAt).toLocaleString('es-CL')
-					: 'Disponible en Hito 2 (Fase 5)'}
-			</span>
-		</article>
-	</section>
-
-	<section class="grid-auto" aria-label="Accesos rápidos">
-		<article class="card">
-			<h3>
-				<FolderKanban size={20} aria-hidden="true" /> Proyectos y casos de estudio
-			</h3>
-			<p>Publica, ordena, edita slugs con redirección 301 y sube galerías WebP.</p>
-			<a class="project-card-link" href="/dashboard/projects">
-				<span>Gestionar proyectos</span>
-				<ArrowRight size={17} aria-hidden="true" />
-			</a>
-		</article>
-
-		<article class="card">
-			<h3>
-				<Inbox size={20} aria-hidden="true" /> Consultas on-site
-			</h3>
-			<p>Responde cotizaciones en 1 clic por WhatsApp o correo y guarda notas internas.</p>
-			<a class="project-card-link" href="/dashboard/inquiries">
-				<span>Abrir bandeja</span>
-				<ArrowRight size={17} aria-hidden="true" />
-			</a>
-		</article>
-
-		<article class="card">
-			<h3>
-				<Sparkles size={20} aria-hidden="true" /> Tecnologías y visibilidad
-			</h3>
-			<p>Administra el catálogo de tecnologías y oculta lenguajes auxiliares de /sobre-mi.</p>
-			<a class="project-card-link" href="/dashboard/technologies">
-				<span>Configurar tecnologías</span>
-				<ArrowRight size={17} aria-hidden="true" />
-			</a>
-		</article>
-
-		<article class="card">
-			<h3>
-				<Settings size={20} aria-hidden="true" /> Identidad, CV PDF y enlaces /go
-			</h3>
-			<p>Actualiza datos de contacto, sube tu currículum PDF y gestiona enlaces cortos.</p>
-			<a class="project-card-link" href="/dashboard/settings">
-				<span>Ir a configuración</span>
-				<ArrowRight size={17} aria-hidden="true" />
-			</a>
-		</article>
 	</section>
 </AdminLayout>

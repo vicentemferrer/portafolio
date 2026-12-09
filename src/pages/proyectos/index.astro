@@ -39,6 +39,7 @@ if (rawTech) {
 	const matchedTech = filterOptions.technologies.find((item) => item.slug === rawTech);
 	activeLabels.push(`Tecnología: ${matchedTech ? matchedTech.name : rawTech}`);
 }
+const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : null);
 ---
 
 <PublicLayout
@@ -56,57 +57,66 @@ if (rawTech) {
 		</div>
 	</section>
 
-	<section class="section-block" style="padding-top: 1rem;">
+	<section class="section-block" aria-labelledby="catalogo-resultados" style="padding-top: 1rem;">
 		<div class="container">
-			<div class="filter-group" aria-label="Filtros del catálogo">
-				<span class="filter-label">Filtrar por categoría o tecnología</span>
-				<div class="chip-list">
-					<a
-						class="chip"
-						href="/proyectos"
-						aria-current={!hasActiveFilter ? 'page' : undefined}
-					>
-						Todos ({filterOptions.totalPublished})
-					</a>
+			<h2 id="catalogo-resultados" class="sr-only">Catálogo de proyectos publicados</h2>
+			<nav class="filter-group" aria-labelledby="filtros-catalogo-label">
+				<p id="filtros-catalogo-label" class="filter-label">Filtrar por categoría o tecnología</p>
+				<ul class="chip-list">
+					<li>
+						<a
+							class="chip"
+							href="/proyectos"
+							aria-current={!hasActiveFilter ? 'page' : undefined}
+						>
+							Todos ({filterOptions.totalPublished})
+						</a>
+					</li>
 
 					{filterOptions.categories.map((cat) => {
 						const isActive = rawCategory === cat.name;
 						return (
-							<a
-								class="chip"
-								href={buildFilterHref(isActive ? undefined : cat.name, rawTech || undefined)}
-								aria-current={isActive ? 'page' : undefined}
-							>
-								{cat.name} ({cat.count})
-							</a>
+							<li>
+								<a
+									class="chip"
+									href={buildFilterHref(isActive ? undefined : cat.name, rawTech || undefined)}
+									aria-current={isActive ? 'page' : undefined}
+								>
+									{cat.name} ({cat.count})
+								</a>
+							</li>
 						);
 					})}
 
 					{filterOptions.technologies.map((tech) => {
 						const isActive = rawTech === tech.slug;
+						const colorHex = toSafeHex(tech.colorHex);
 						return (
-							<a
-								class="chip"
-								href={buildFilterHref(rawCategory || undefined, isActive ? undefined : tech.slug)}
-								aria-current={isActive ? 'page' : undefined}
-							>
-								{tech.name} ({tech.count})
-							</a>
+							<li>
+								<a
+									class={colorHex ? 'chip tech-accent' : 'chip'}
+									style={colorHex ? `--tech-color: ${colorHex};` : undefined}
+									href={buildFilterHref(rawCategory || undefined, isActive ? undefined : tech.slug)}
+									aria-current={isActive ? 'page' : undefined}
+								>
+									{tech.name} ({tech.count})
+								</a>
+							</li>
 						);
 					})}
-				</div>
-			</div>
+				</ul>
+			</nav>
 
-			<div class="status-banner">
+			<div class={hasActiveFilter ? 'status-banner is-filtered' : 'status-banner'}>
 				<p role="status">
 					{hasActiveFilter
-						? `Mostrando ${projects.length} proyecto(s) con filtro activo (${activeLabels.join(' · ')}).`
-						: `Mostrando todos los proyectos (${projects.length} publicados).`}
+						? `${projects.length} ${projects.length === 1 ? 'proyecto' : 'proyectos'} · ${activeLabels.join(' · ')}`
+						: `${projects.length} ${projects.length === 1 ? 'proyecto publicado' : 'proyectos publicados'}`}
 				</p>
 
 				{hasActiveFilter && (
 					<a class="btn btn-secondary" href="/proyectos">
-						<RotateCcw size={17} aria-hidden="true" />
+						<RotateCcw size={16} aria-hidden="true" />
 						<span>Quitar filtro y ver todos</span>
 					</a>
 				)}

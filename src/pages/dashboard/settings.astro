@@ -1,5 +1,6 @@
 ---
 import { FileUp, Link, Save, Trash } from '@lucide/astro';
+import AdminPageHeader from '../../components/admin/AdminPageHeader.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { MediaValidationError, saveCvPdfUpload } from '../../server/media';
 import {
@@ -100,6 +101,12 @@ const [settings, shortLinks] = await Promise.all([
 	getSiteSettingsSafe(),
 	listAllShortLinks(),
 ]);
+const KIND_LABELS: Record<string, string> = {
+	redirect: 'Redirección',
+	file: 'Archivo',
+	vcard: 'vCard',
+	contact_card: 'Tarjeta digital',
+};
 ---
 
 <AdminLayout
@@ -111,15 +118,11 @@ const [settings, shortLinks] = await Promise.all([
 	csrfToken={Astro.locals.csrfToken}
 	adminEmail={Astro.locals.adminUser?.email}
 >
-	<div class="admin-page-header">
-		<div>
-			<span class="eyebrow">ADMINISTRACIÓN // IDENTIDAD, CV Y ENLACES /GO</span>
-			<h1 class="title-3d">Configuración</h1>
-		</div>
-	</div>
+	<AdminPageHeader eyebrow="ADMINISTRACIÓN // IDENTIDAD, CV Y ENLACES" title="Configuración" />
 
 	<div class="form-stack">
-		<section class="card" aria-labelledby="identidad-titulo">
+		<div class="admin-grid-weighted">
+			<section class="card" aria-labelledby="identidad-titulo">
 			<h2 id="identidad-titulo">Identidad pública y contacto</h2>
 			<form class="form-stack" method="POST" action="/dashboard/settings">
 				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
@@ -155,7 +158,7 @@ const [settings, shortLinks] = await Promise.all([
 						<input
 							id="cfg-phone"
 							class="input"
-							type="text"
+							type="tel"
 							name="contact_phone"
 							value={settings.contactPhone}
 						/>
@@ -166,7 +169,7 @@ const [settings, shortLinks] = await Promise.all([
 						<input
 							id="cfg-wa"
 							class="input"
-							type="text"
+							type="tel"
 							name="contact_whatsapp"
 							value={settings.contactWhatsapp}
 						/>
@@ -262,6 +265,7 @@ const [settings, shortLinks] = await Promise.all([
 				</div>
 			</form>
 		</section>
+		</div>
 
 		<section class="card" aria-labelledby="shortlinks-titulo">
 			<h2 id="shortlinks-titulo">Enlaces cortos (/go/*)</h2>
@@ -317,25 +321,26 @@ const [settings, shortLinks] = await Promise.all([
 
 			<div class="admin-table-wrap">
 				<table class="admin-table">
+					<caption class="sr-only">Enlaces cortos registrados en /go/</caption>
 					<thead>
 						<tr>
-							<th>Slug</th>
-							<th>Tipo</th>
-							<th>Destino</th>
-							<th>Clics</th>
-							<th>Estado</th>
-							<th>Acciones</th>
+							<th scope="col">Slug</th>
+							<th scope="col">Tipo</th>
+							<th scope="col">Destino</th>
+							<th scope="col">Clics</th>
+							<th scope="col">Estado</th>
+							<th scope="col">Acciones</th>
 						</tr>
 					</thead>
 					<tbody>
 						{shortLinks.map((link) => (
 							<tr>
-								<td data-label="Slug">
+								<th scope="row" data-label="Slug">
 									<code>/go/{link.slug}</code>
 									<div class="form-hint">{link.label}</div>
-								</td>
+								</th>
 								<td data-label="Tipo">
-									<span class="badge">{link.kind}</span>
+									<span class="badge">{KIND_LABELS[link.kind] ?? link.kind}</span>
 								</td>
 								<td data-label="Destino">
 									{link.targetUrl ? <span>{link.targetUrl}</span> : <span class="form-hint">Ruta interna</span>}
@@ -353,7 +358,11 @@ const [settings, shortLinks] = await Promise.all([
 											<input type="hidden" name="action" value="toggle_link" />
 											<input type="hidden" name="id" value={String(link.id)} />
 											<input type="hidden" name="next_active" value={link.isActive ? '0' : '1'} />
-											<button class="btn btn-secondary" type="submit">
+											<button
+												class="btn btn-secondary"
+												type="submit"
+												aria-label={`${link.isActive ? 'Desactivar' : 'Activar'} /go/${link.slug}`}
+											>
 												{link.isActive ? 'Desactivar' : 'Activar'}
 											</button>
 										</form>
@@ -363,7 +372,11 @@ const [settings, shortLinks] = await Promise.all([
 												<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 												<input type="hidden" name="action" value="delete_link" />
 												<input type="hidden" name="id" value={String(link.id)} />
-												<button class="btn btn-danger" type="submit">
+												<button
+													class="btn btn-danger"
+													type="submit"
+													aria-label={`Eliminar enlace /go/${link.slug}`}
+												>
 													<Trash size={16} aria-hidden="true" />
 													<span>Eliminar</span>
 												</button>

@@ -1,5 +1,7 @@
 ---
-import { Mail, MessageCircle, Phone, Send } from '@lucide/astro';
+import { Mail, Phone, Send } from '@lucide/astro';
+import SocialIcon from '../components/ui/SocialIcon.astro';
+import StatusMessages from '../components/ui/StatusMessages.astro';
 import PublicLayout from '../layouts/PublicLayout.astro';
 import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
 import { createSignedFormToken } from '../server/security';
@@ -71,17 +73,14 @@ const faqs = [
 				teléfono o correo.
 			</p>
 
-			{sent && (
-				<p class="alert alert-status" role="status">
-					¡Solicitud recibida! Guardé tu consulta y te responderé en menos de 24 horas hábiles.
-				</p>
-			)}
-
-			{errorText && (
-				<p class="alert alert-error" role="alert">
-					{errorText}
-				</p>
-			)}
+			<StatusMessages
+				statusMessage={
+					sent
+						? '¡Solicitud recibida! Guardé tu consulta y te responderé en menos de 24 horas hábiles.'
+						: null
+				}
+				errorMessage={errorText}
+			/>
 
 			<div class="quote-grid" style="margin-top: 1.5rem;">
 				<form class="quote-form-card form-stack" method="POST" action="/api/contacto">
@@ -180,14 +179,14 @@ const faqs = [
 				<aside class="form-stack" aria-label="Contacto directo y preguntas frecuentes">
 					<div class="card">
 						<h2>¿Prefieres hablar directamente?</h2>
-						<div class="form-stack">
+						<address class="form-stack">
 							<a
 								class="btn btn-primary"
 								href={whatsappUrl ?? '/go/tarjeta'}
 								target={whatsappUrl ? '_blank' : undefined}
 								rel={whatsappUrl ? 'noopener noreferrer' : undefined}
 							>
-								<MessageCircle size={18} aria-hidden="true" />
+								<SocialIcon brand="whatsapp" size={18} />
 								<span>Conversar por WhatsApp</span>
 							</a>
 
@@ -207,7 +206,7 @@ const faqs = [
 									<span>{settings.contactEmail}</span>
 								</a>
 							)}
-						</div>
+						</address>
 					</div>
 
 					<div class="card">

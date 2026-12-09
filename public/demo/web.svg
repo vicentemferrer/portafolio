@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-label="Vista previa estándar de proyecto web">
+	<rect width="960" height="600" fill="#0B0F17" />
+	<!-- Marco de navegador -->
+	<rect x="28" y="28" width="904" height="544" rx="16" fill="#151C2C" stroke="#243047" stroke-width="2" />
+	<path d="M28 44a16 16 0 0 1 16-16h872a16 16 0 0 1 16 16v32H28V44Z" fill="#1C2538" />
+	<line x1="28" y1="76" x2="932" y2="76" stroke="#243047" stroke-width="2" />
+	<circle cx="58" cy="52" r="6" fill="#EF4444" />
+	<circle cx="80" cy="52" r="6" fill="#F59E0B" />
+	<circle cx="102" cy="52" r="6" fill="#10B981" />
+	<rect x="260" y="40" width="440" height="24" rx="12" fill="#0B0F17" stroke="#243047" />
+	<rect x="280" y="49" width="160" height="6" rx="3" fill="#64748B" />
+	<!-- Navegación lateral -->
+	<rect x="48" y="96" width="184" height="456" rx="12" fill="#1C2538" stroke="#243047" />
+	<circle cx="80" cy="128" r="10" fill="#00E5FF" />
+	<rect x="102" y="121" width="104" height="14" rx="4" fill="#F1F5F9" />
+	<rect x="66" y="164" width="148" height="32" rx="6" fill="#0284C7" opacity="0.35" stroke="#00E5FF" stroke-opacity="0.5" />
+	<rect x="80" y="176" width="92" height="8" rx="4" fill="#00E5FF" />
+	<rect x="66" y="210" width="148" height="26" rx="6" fill="#243047" />
+	<rect x="66" y="248" width="132" height="26" rx="6" fill="#243047" />
+	<rect x="66" y="286" width="140" height="26" rx="6" fill="#243047" />
+	<rect x="66" y="492" width="148" height="40" rx="8" fill="#0B0F17" stroke="#334155" />
+	<rect x="82" y="508" width="96" height="8" rx="4" fill="#94A3B8" />
+	<!-- Cabecera de contenido -->
+	<rect x="256" y="100" width="220" height="20" rx="5" fill="#F1F5F9" />
+	<rect x="256" y="128" width="320" height="10" rx="4" fill="#64748B" />
+	<rect x="784" y="100" width="128" height="34" rx="8" fill="#00E5FF" />
+	<rect x="810" y="113" width="76" height="8" rx="4" fill="#0B0F17" />
+	<!-- Tarjetas KPI -->
+	<rect x="256" y="158" width="206" height="104" rx="12" fill="#1C2538" stroke="#243047" />
+	<rect x="480" y="158" width="206" height="104" rx="12" fill="#1C2538" stroke="#243047" />
+	<rect x="704" y="158" width="208" height="104" rx="12" fill="#1C2538" stroke="#00E5FF" />
+	<rect x="276" y="178" width="90" height="10" rx="4" fill="#94A3B8" />
+	<rect x="276" y="204" width="116" height="26" rx="6" fill="#00E5FF" />
+	<rect x="500" y="178" width="96" height="10" rx="4" fill="#94A3B8" />
+	<rect x="500" y="204" width="108" height="26" rx="6" fill="#10B981" />
+	<rect x="724" y="178" width="104" height="10" rx="4" fill="#94A3B8" />
+	<rect x="724" y="204" width="126" height="26" rx="6" fill="#F1F5F9" />
+	<!-- Panel principal con gráfica -->
+	<rect x="256" y="282" width="656" height="270" rx="12" fill="#1C2538" stroke="#243047" />
+	<rect x="280" y="304" width="160" height="14" rx="4" fill="#F1F5F9" />
+	<rect x="808" y="302" width="80" height="20" rx="10" fill="#0284C7" opacity="0.35" />
+	<line x1="280" y1="364" x2="888" y2="364" stroke="#243047" stroke-dasharray="6 6" />
+	<line x1="280" y1="424" x2="888" y2="424" stroke="#243047" stroke-dasharray="6 6" />
+	<line x1="280" y1="484" x2="888" y2="484" stroke="#243047" stroke-dasharray="6 6" />
+	<polyline points="296,496 392,438 486,458 584,376 682,402 784,334 872,350" fill="none" stroke="#00E5FF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+	<circle cx="584" cy="376" r="7" fill="#00E5FF" />
+	<circle cx="784" cy="334" r="7" fill="#10B981" />
+</svg>

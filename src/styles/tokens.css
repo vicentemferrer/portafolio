@@ -21,6 +21,8 @@
 	--status-success: #10B981;
 	--status-warning: #F59E0B;
 	--status-danger: #EF4444;
+	--status-danger-hover: #B91C1C;
+	--status-danger-text: #FCA5A5;
 
 	/* Layout y Espaciado */
 	--container-max: 72rem;

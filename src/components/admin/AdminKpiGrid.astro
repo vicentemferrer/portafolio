@@ -1,0 +1,49 @@
+---
+export interface AdminKpiItem {
+	label: string;
+	value: string | number;
+	hint?: string;
+	href?: string;
+	linkLabel?: string;
+	datetime?: string;
+	compactValue?: boolean;
+}
+
+interface Props {
+	heading: string;
+	headingId: string;
+	items: ReadonlyArray<AdminKpiItem>;
+}
+
+const { heading, headingId, items } = Astro.props;
+---
+
+<section aria-labelledby={headingId}>
+	<h2 id={headingId} class="sr-only">{heading}</h2>
+	<dl class="admin-kpi-grid">
+		{items.map((item) => (
+			<div class="admin-kpi-card">
+				<dt class="admin-kpi-label">{item.label}</dt>
+				<dd class={item.compactValue ? 'admin-kpi-value is-compact' : 'admin-kpi-value'}>
+					{item.value}
+				</dd>
+				{item.href && item.linkLabel && (
+					<dd class="admin-kpi-meta">
+						<a href={item.href}>
+							{item.linkLabel} <span aria-hidden="true">→</span>
+						</a>
+					</dd>
+				)}
+				{item.hint && (
+					<dd class="admin-kpi-meta form-hint">
+						{item.datetime ? (
+							<time datetime={item.datetime}>{item.hint}</time>
+						) : (
+							item.hint
+						)}
+					</dd>
+				)}
+			</div>
+		))}
+	</dl>
+</section>

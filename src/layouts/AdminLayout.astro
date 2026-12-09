@@ -1,4 +1,6 @@
 ---
+import { LogOut } from '@lucide/astro';
+import StatusMessages from '../components/ui/StatusMessages.astro';
 import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/components.css';
@@ -17,6 +19,7 @@ interface Props {
 	activeSection: AdminSection;
 	newInquiriesCount?: number;
 	statusMessage?: string | null;
+	warningMessage?: string | null;
 	errorMessage?: string | null;
 	csrfToken?: string;
 	adminEmail?: string;
@@ -27,6 +30,7 @@ const {
 	activeSection,
 	newInquiriesCount = 0,
 	statusMessage = null,
+	warningMessage = null,
 	errorMessage = null,
 	csrfToken = '',
 	adminEmail = 'Administrador',
@@ -82,8 +86,9 @@ const sections: ReadonlyArray<{
 									>
 										<span>{section.label}</span>
 										{section.badge !== undefined && (
-											<span class="admin-badge" aria-label={`${section.badge} consultas nuevas`}>
-												{section.badge}
+											<span class="admin-badge">
+												<span aria-hidden="true">{section.badge}</span>
+												<span class="sr-only">{section.badge} consultas nuevas</span>
 											</span>
 										)}
 									</a>
@@ -95,7 +100,10 @@ const sections: ReadonlyArray<{
 							<a class="btn btn-secondary" href="/">Ver sitio público</a>
 							<form method="POST" action="/logout">
 								<input type="hidden" name="csrf_token" value={csrfToken} />
-								<button class="btn btn-ghost" type="submit">Cerrar sesión</button>
+								<button class="btn btn-danger-ghost" type="submit">
+									<LogOut size={16} aria-hidden="true" />
+									<span>Cerrar sesión</span>
+								</button>
 							</form>
 						</div>
 					</nav>
@@ -104,7 +112,7 @@ const sections: ReadonlyArray<{
 		</header>
 
 		<div class="admin-shell">
-			<aside class="admin-sidebar">
+			<aside class="admin-sidebar" aria-label="Barra lateral de administración">
 				<div class="admin-brand">
 					<a class="admin-brand-title" href="/dashboard">PANEL // PORTAFOLIO</a>
 					<span class="admin-brand-sub">{adminEmail}</span>
@@ -121,8 +129,9 @@ const sections: ReadonlyArray<{
 								>
 									<span>{section.label}</span>
 									{section.badge !== undefined && (
-										<span class="admin-badge" aria-label={`${section.badge} consultas nuevas`}>
-											{section.badge}
+										<span class="admin-badge">
+											<span aria-hidden="true">{section.badge}</span>
+											<span class="sr-only">{section.badge} consultas nuevas</span>
 										</span>
 									)}
 								</a>
@@ -135,19 +144,21 @@ const sections: ReadonlyArray<{
 					<a class="btn btn-secondary" href="/">Ver sitio público</a>
 					<form method="POST" action="/logout">
 						<input type="hidden" name="csrf_token" value={csrfToken} />
-						<button class="btn btn-ghost" type="submit">Cerrar sesión</button>
+						<button class="btn btn-danger-ghost" type="submit">
+							<LogOut size={16} aria-hidden="true" />
+							<span>Cerrar sesión</span>
+						</button>
 					</form>
 				</div>
 			</aside>
 
 			<main id="contenido-principal" class="admin-main">
 				<div class="admin-content">
-					{statusMessage && (
-						<p class="alert alert-status" role="status">{statusMessage}</p>
-					)}
-					{errorMessage && (
-						<p class="alert alert-error" role="alert">{errorMessage}</p>
-					)}
+					<StatusMessages
+						statusMessage={statusMessage}
+						warningMessage={warningMessage}
+						errorMessage={errorMessage}
+					/>
 					<slot />
 				</div>
 			</main>

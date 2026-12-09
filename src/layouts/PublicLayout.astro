@@ -1,9 +1,11 @@
 ---
 import { CodeXml, FileText, IdCard, Mail } from '@lucide/astro';
+import SocialIcon from '../components/ui/SocialIcon.astro';
 import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/components.css';
 import { getSiteSettingsSafe, type SiteSettings } from '../server/repositories/settings.repo';
+import { getServerEnv } from '../server/security';
 
 interface Props {
 	title: string;
@@ -26,7 +28,7 @@ const {
 } = Astro.props;
 
 const settings = providedSettings ?? (await getSiteSettingsSafe());
-const siteBaseUrl = (process.env.SITE_URL || Astro.url.origin).replace(/\/+$/, '');
+const siteBaseUrl = (getServerEnv('SITE_URL') || Astro.url.origin).replace(/\/+$/, '');
 const resolvedPath = canonicalPath ?? Astro.url.pathname;
 const canonicalUrl = `${siteBaseUrl}${resolvedPath.startsWith('/') ? resolvedPath : `/${resolvedPath}`}`;
 const resolvedOgImage = ogImage
@@ -103,7 +105,13 @@ const navItems = [
 								{item.label}
 							</a>
 						))}
-						<a class="btn btn-primary" href="/cotizar">Cotizar proyecto</a>
+						<a
+							class="btn btn-primary"
+							href="/cotizar"
+							aria-current={currentPath.startsWith('/cotizar') ? 'page' : undefined}
+						>
+							Cotizar proyecto
+						</a>
 					</nav>
 				</details>
 			</div>
@@ -114,48 +122,70 @@ const navItems = [
 		</main>
 
 		<footer class="site-footer">
-			<div class="container site-footer-grid">
-				<div>
-					<p class="brand-link">
-						<CodeXml class="brand-icon" size={18} aria-hidden="true" />
-						<span>{settings.contactName}</span>
-					</p>
-					<p>{settings.contactTitle}</p>
-					<p>{settings.contactLocation}</p>
+			<div class="container">
+				<div class="site-footer-grid">
+					<address class="footer-address">
+						<p class="brand-link footer-brand">
+							<CodeXml class="brand-icon" size={17} aria-hidden="true" />
+							<span>{settings.contactName}</span>
+						</p>
+						<p class="footer-meta">{settings.contactTitle} · {settings.contactLocation}</p>
+					</address>
+
+					<nav aria-labelledby="footer-nav-titulo">
+						<h2 id="footer-nav-titulo">Navegación</h2>
+						<ul class="footer-links">
+							<li><a href="/proyectos">Proyectos</a></li>
+							<li><a href="/sobre-mi">Sobre mí</a></li>
+							<li><a href="/cotizar">Cotizar</a></li>
+							<li>
+								<a href="/go/cv">
+									<FileText size={15} aria-hidden="true" />
+									<span>CV (PDF)</span>
+								</a>
+							</li>
+						</ul>
+					</nav>
+
+					<div>
+						<h2>Canales y tarjeta</h2>
+						<ul class="footer-links">
+							<li>
+								<a href="/go/whatsapp" target="_blank" rel="noopener noreferrer">
+									<SocialIcon brand="whatsapp" size={15} />
+									<span>WhatsApp</span>
+								</a>
+							</li>
+							<li>
+								<a href="/go/github" target="_blank" rel="noopener noreferrer">
+									<SocialIcon brand="github" size={15} />
+									<span>GitHub</span>
+								</a>
+							</li>
+							<li>
+								<a href="/go/linkedin" target="_blank" rel="noopener noreferrer">
+									<SocialIcon brand="linkedin" size={15} />
+									<span>LinkedIn</span>
+								</a>
+							</li>
+							<li>
+								<a href="/go/tarjeta">
+									<IdCard size={15} aria-hidden="true" />
+									<span>Tarjeta</span>
+								</a>
+							</li>
+							<li>
+								<a href="/go/contacto">
+									<Mail size={15} aria-hidden="true" />
+									<span>vCard</span>
+								</a>
+							</li>
+						</ul>
+					</div>
 				</div>
 
-				<div>
-					<h2>Navegación</h2>
-					<ul class="footer-links">
-						<li><a href="/proyectos">Catálogo de proyectos</a></li>
-						<li><a href="/sobre-mi">Sobre mí y metodología</a></li>
-						<li><a href="/cotizar">Cotizar proyecto</a></li>
-						<li>
-							<a href="/go/cv">
-								<FileText size={16} aria-hidden="true" />
-								<span>Ver currículum (PDF)</span>
-							</a>
-						</li>
-					</ul>
-				</div>
-
-				<div>
-					<h2>Contacto directo</h2>
-					<ul class="footer-links">
-						<li>
-							<a href="/go/tarjeta">
-								<IdCard size={16} aria-hidden="true" />
-								<span>Tarjeta digital de contacto</span>
-							</a>
-						</li>
-						<li>
-							<a href="/go/contacto">
-								<Mail size={16} aria-hidden="true" />
-								<span>Guardar contacto (.vcf)</span>
-							</a>
-						</li>
-					</ul>
-					<p class="form-hint">© {currentYear} {settings.contactName}. Todos los derechos reservados.</p>
+				<div class="footer-bottom">
+					<p>© {currentYear} {settings.contactName}. Todos los derechos reservados.</p>
 				</div>
 			</div>
 		</footer>

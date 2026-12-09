@@ -4,6 +4,7 @@ import mysql, {
 	type ResultSetHeader,
 	type RowDataPacket,
 } from 'mysql2/promise';
+import { getServerEnv } from './security';
 
 export interface DbConnectionLike {
 	query<T = RowDataPacket[]>(sql: string, values?: unknown[]): Promise<[T, unknown]>;
@@ -25,16 +26,6 @@ export type AdvisoryLockResult<T> =
 
 const SINGLETON_KEY = Symbol.for('portfolio.database.singleton');
 
-// Lee variables desde process.env con respaldo en import.meta.env para runtime Astro SSR.
-function getEnv(key: string): string | undefined {
-	const fromProcess = process.env[key];
-	if (fromProcess !== undefined) {
-		return fromProcess;
-	}
-	const metaEnv = (import.meta as { env?: Record<string, string | undefined> }).env;
-	return metaEnv?.[key];
-}
-
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
 	if (!raw) {
 		return fallback;
@@ -46,12 +37,12 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 // Construye la configuración del pool MySQL leyendo variables de entorno sin exponer secretos.
 export function getDbConfig(): PoolOptions {
 	return {
-		host: getEnv('DB_HOST') || '127.0.0.1',
-		port: parsePositiveInt(getEnv('DB_PORT'), 3306),
-		database: getEnv('DB_NAME') || 'portafolio',
-		user: getEnv('DB_USER') || 'root',
-		password: getEnv('DB_PASSWORD') ?? '',
-		connectionLimit: parsePositiveInt(getEnv('DB_CONNECTION_LIMIT'), 10),
+		host: getServerEnv('DB_HOST') || '127.0.0.1',
+		port: parsePositiveInt(getServerEnv('DB_PORT'), 3306),
+		database: getServerEnv('DB_NAME') || 'portafolio',
+		user: getServerEnv('DB_USER') || 'root',
+		password: getServerEnv('DB_PASSWORD') ?? '',
+		connectionLimit: parsePositiveInt(getServerEnv('DB_CONNECTION_LIMIT'), 10),
 		waitForConnections: true,
 		queueLimit: 0,
 		charset: 'utf8mb4',

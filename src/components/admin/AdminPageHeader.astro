@@ -1,0 +1,36 @@
+---
+import { ArrowLeft } from '@lucide/astro';
+
+interface Props {
+	eyebrow?: string;
+	title: string;
+	subtitle?: string;
+	backHref?: string;
+	backLabel?: string;
+}
+
+const { eyebrow, title, subtitle, backHref, backLabel } = Astro.props;
+const hasActions = Astro.slots.has('actions');
+---
+
+<div class="admin-page-header">
+	<div class="admin-page-header-copy">
+		{backHref && backLabel && (
+			<nav aria-label={backLabel}>
+				<a class="breadcrumb" href={backHref}>
+					<ArrowLeft size={16} aria-hidden="true" />
+					<span>{backLabel}</span>
+				</a>
+			</nav>
+		)}
+		{eyebrow && <span class="eyebrow">{eyebrow}</span>}
+		<h1 class="title-3d">{title}</h1>
+		{subtitle && <p class="admin-page-subtitle">{subtitle}</p>}
+	</div>
+
+	{hasActions && (
+		<div class="admin-page-header-actions">
+			<slot name="actions" />
+		</div>
+	)}
+</div>

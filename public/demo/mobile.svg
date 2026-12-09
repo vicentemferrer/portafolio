@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-label="Vista previa estándar de aplicación móvil">
+	<rect width="960" height="600" fill="#0B0F17" />
+	<!-- Marco de fondo sutil -->
+	<rect x="28" y="28" width="904" height="544" rx="16" fill="#151C2C" stroke="#243047" stroke-width="2" />
+	<!-- Tarjetas flotantes de contexto izquierdo -->
+	<rect x="64" y="138" width="232" height="118" rx="14" fill="#1C2538" stroke="#243047" stroke-width="2" />
+	<circle cx="98" cy="174" r="14" fill="#0284C7" opacity="0.35" />
+	<circle cx="98" cy="174" r="6" fill="#00E5FF" />
+	<rect x="124" y="164" width="136" height="12" rx="4" fill="#F1F5F9" />
+	<rect x="124" y="184" width="104" height="8" rx="4" fill="#64748B" />
+	<rect x="84" y="212" width="192" height="24" rx="6" fill="#0B0F17" />
+	<rect x="96" y="220" width="118" height="8" rx="4" fill="#10B981" />
+	<rect x="64" y="282" width="232" height="168" rx="14" fill="#1C2538" stroke="#243047" stroke-width="2" />
+	<rect x="84" y="304" width="112" height="12" rx="4" fill="#94A3B8" />
+	<rect x="84" y="334" width="32" height="92" rx="6" fill="#243047" />
+	<rect x="130" y="360" width="32" height="66" rx="6" fill="#0284C7" />
+	<rect x="176" y="344" width="32" height="82" rx="6" fill="#00E5FF" />
+	<rect x="222" y="376" width="32" height="50" rx="6" fill="#10B981" />
+	<!-- Tarjetas flotantes de contexto derecho -->
+	<rect x="664" y="156" width="232" height="132" rx="14" fill="#1C2538" stroke="#00E5FF" stroke-opacity="0.55" stroke-width="2" />
+	<rect x="686" y="180" width="110" height="10" rx="4" fill="#00E5FF" />
+	<rect x="686" y="204" width="184" height="14" rx="4" fill="#F1F5F9" />
+	<rect x="686" y="228" width="148" height="10" rx="4" fill="#94A3B8" />
+	<rect x="686" y="250" width="96" height="20" rx="10" fill="#10B981" opacity="0.25" stroke="#10B981" />
+	<rect x="664" y="314" width="232" height="120" rx="14" fill="#1C2538" stroke="#243047" stroke-width="2" />
+	<rect x="686" y="338" width="140" height="12" rx="4" fill="#F1F5F9" />
+	<rect x="686" y="362" width="186" height="10" rx="4" fill="#64748B" />
+	<rect x="686" y="384" width="154" height="10" rx="4" fill="#64748B" />
+	<rect x="686" y="406" width="118" height="10" rx="4" fill="#334155" />
+	<!-- Dispositivo móvil central -->
+	<rect x="334" y="46" width="292" height="508" rx="34" fill="#0B0F17" stroke="#334155" stroke-width="4" />
+	<rect x="350" y="62" width="260" height="476" rx="24" fill="#151C2C" />
+	<!-- Notch / barra superior -->
+	<rect x="438" y="74" width="84" height="14" rx="7" fill="#0B0F17" />
+	<!-- Cabecera app -->
+	<rect x="370" y="106" width="124" height="16" rx="4" fill="#F1F5F9" />
+	<circle cx="578" cy="114" r="14" fill="#1C2538" stroke="#00E5FF" stroke-width="2" />
+	<!-- Tarjeta destacada app -->
+	<rect x="370" y="144" width="220" height="114" rx="14" fill="#1C2538" stroke="#00E5FF" stroke-width="1.5" />
+	<rect x="388" y="162" width="84" height="10" rx="4" fill="#94A3B8" />
+	<rect x="388" y="184" width="136" height="24" rx="6" fill="#00E5FF" />
+	<rect x="388" y="222" width="184" height="16" rx="8" fill="#0B0F17" />
+	<rect x="388" y="222" width="128" height="16" rx="8" fill="#0284C7" />
+	<!-- Lista de tarjetas móviles -->
+	<rect x="370" y="276" width="220" height="56" rx="12" fill="#1C2538" stroke="#243047" />
+	<rect x="386" y="290" width="28" height="28" rx="8" fill="#0284C7" opacity="0.4" />
+	<rect x="426" y="292" width="110" height="10" rx="4" fill="#F1F5F9" />
+	<rect x="426" y="308" width="76" height="8" rx="4" fill="#64748B" />
+	<rect x="370" y="344" width="220" height="56" rx="12" fill="#1C2538" stroke="#243047" />
+	<rect x="386" y="358" width="28" height="28" rx="8" fill="#10B981" opacity="0.35" />
+	<rect x="426" y="360" width="124" height="10" rx="4" fill="#F1F5F9" />
+	<rect x="426" y="376" width="90" height="8" rx="4" fill="#64748B" />
+	<rect x="370" y="412" width="220" height="56" rx="12" fill="#1C2538" stroke="#243047" />
+	<rect x="386" y="426" width="28" height="28" rx="8" fill="#F59E0B" opacity="0.35" />
+	<rect x="426" y="428" width="98" height="10" rx="4" fill="#F1F5F9" />
+	<rect x="426" y="444" width="112" height="8" rx="4" fill="#64748B" />
+	<!-- Barra inferior de navegación -->
+	<rect x="366" y="482" width="228" height="44" rx="16" fill="#0B0F17" stroke="#243047" />
+	<circle cx="406" cy="504" r="8" fill="#00E5FF" />
+	<circle cx="456" cy="504" r="7" fill="#334155" />
+	<circle cx="504" cy="504" r="7" fill="#334155" />
+	<circle cx="554" cy="504" r="7" fill="#334155" />
+</svg>

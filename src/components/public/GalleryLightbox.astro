@@ -28,7 +28,7 @@ const { media, projectTitle } = Astro.props;
 						>
 							<img
 								src={item.filePath}
-								alt={item.altText}
+								alt=""
 								loading="lazy"
 								width="640"
 								height="400"
@@ -36,9 +36,16 @@ const { media, projectTitle } = Astro.props;
 						</button>
 						<figcaption class="gallery-caption">{description}</figcaption>
 
-						<div id={dialogId} popover="auto" class="lightbox-dialog">
+						<div
+							id={dialogId}
+							popover="auto"
+							role="dialog"
+							aria-modal="true"
+							aria-labelledby={`lightbox-title-${item.id}`}
+							class="lightbox-dialog"
+						>
 							<div class="lightbox-header">
-								<p>{description}</p>
+								<p id={`lightbox-title-${item.id}`}>{description}</p>
 								<button
 									type="button"
 									class="btn btn-secondary"

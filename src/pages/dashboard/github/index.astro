@@ -1,0 +1,387 @@
+---
+import { Pencil, RefreshCw } from '@lucide/astro';
+import AdminKpiGrid from '../../../components/admin/AdminKpiGrid.astro';
+import AdminPageHeader from '../../../components/admin/AdminPageHeader.astro';
+import Pagination from '../../../components/ui/Pagination.astro';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { isGitHubAppConfigured } from '../../../server/github/client';
+import {
+	listGithubRepositoriesAdminPaginated,
+	listRecentSyncLogs,
+	setRepositoryStatsInclusion,
+	type GithubRepoFilter,
+} from '../../../server/repositories/github.repo';
+
+const PAGE_SIZE = 15;
+
+function parseFilter(raw: string | null): GithubRepoFilter {
+	return raw === 'with_doc' || raw === 'in_stats' ? raw : 'all';
+}
+
+function parsePage(raw: string | null): number {
+	const parsed = Number.parseInt(raw ?? '1', 10);
+	return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+}
+
+let errorMessage: string | null = null;
+let statusMessage: string | null = null;
+
+if (Astro.request.method === 'POST') {
+	const formData = await Astro.request.formData();
+	const action = formData.get('action')?.toString() ?? '';
+	const returnPage = parsePage(formData.get('return_page')?.toString() ?? null);
+	const returnFilter = parseFilter(formData.get('return_filter')?.toString() ?? null);
+
+	if (action === 'toggle_stats') {
+		const repoId = Number.parseInt(formData.get('repository_id')?.toString() ?? '0', 10);
+		const nextVal = formData.get('next_val') === '1';
+		if (repoId > 0) {
+			await setRepositoryStatsInclusion(repoId, nextVal);
+		}
+		const params = new URLSearchParams({ ok: 'repo_toggle' });
+		if (returnFilter !== 'all') {
+			params.set('filtro', returnFilter);
+		}
+		if (returnPage > 1) {
+			params.set('page', String(returnPage));
+		}
+		return Astro.redirect(`/dashboard/github?${params.toString()}`, 303);
+	}
+}
+
+const activeFilter = parseFilter(Astro.url.searchParams.get('filtro'));
+const requestedPage = parsePage(Astro.url.searchParams.get('page'));
+const okCode = Astro.url.searchParams.get('ok');
+const errorCode = Astro.url.searchParams.get('error');
+
+if (okCode === 'repo_toggle') {
+	statusMessage = 'Inclusión del repositorio en métricas públicas actualizada.';
+} else if (okCode === 'sync_ok' || okCode === 'sync_partial') {
+	const reposCount = Astro.url.searchParams.get('repos') ?? '0';
+	const projCount = Astro.url.searchParams.get('projects') ?? '0';
+	const imgCount = Astro.url.searchParams.get('images') ?? '0';
+	statusMessage =
+		okCode === 'sync_partial'
+			? `Sincronización completada con advertencias (${reposCount} repos, ${projCount} proyectos, ${imgCount} imágenes WebP).`
+			: `Sincronización completada (${reposCount} repos revisados, ${projCount} proyectos actualizados, ${imgCount} imágenes WebP nuevas).`;
+}
+
+if (errorCode === 'sync_busy') {
+	errorMessage =
+		'Ya hay una sincronización en curso. Espera unos segundos y recarga.';
+} else if (errorCode === 'sync_config') {
+	errorMessage =
+		'Configuración de GitHub App incompleta. Define GITHUB_APP_ID y la llave privada en .env.';
+} else if (errorCode === 'sync_failed') {
+	errorMessage =
+		'La sincronización falló. Revisa el detalle en la auditoría inferior.';
+}
+
+const [configCheck, repoPage, syncLogs] = await Promise.all([
+	isGitHubAppConfigured(),
+	listGithubRepositoriesAdminPaginated({
+		page: requestedPage,
+		pageSize: PAGE_SIZE,
+		filter: activeFilter,
+	}),
+	listRecentSyncLogs(10),
+]);
+
+const warningMessage = !configCheck.configured
+	? `${configCheck.reason ?? 'GitHub App pendiente de configuración.'} Puedes revisar el espejo local y los registros.`
+	: null;
+
+const lastRateLimit = syncLogs.find((l) => l.rateLimitRemaining !== null)?.rateLimitRemaining;
+
+const kpiItems = [
+	{ label: 'Repositorios espejo', value: repoPage.summary.totalRepos },
+	{ label: 'Con PORTFOLIO.md', value: repoPage.summary.withPortfolioDoc },
+	{ label: 'En métricas (/sobre-mi)', value: repoPage.summary.inLanguageStats },
+	{
+		label: 'Cuota API disponible',
+		value: lastRateLimit !== undefined && lastRateLimit !== null ? lastRateLimit : '—',
+	},
+];
+
+const SCOPE_LABELS: Record<string, string> = {
+	all: 'Global',
+	installation: 'Instalación',
+	repository: 'Repositorio',
+};
+
+const SYNC_STATUS_META: Record<string, { label: string; className: string }> = {
+	success: { label: 'Correcto', className: 'badge badge-success' },
+	partial: { label: 'Parcial', className: 'badge badge-warning' },
+	running: { label: 'En curso', className: 'badge badge-warning' },
+	failed: { label: 'Error', className: 'badge badge-danger' },
+};
+
+const SYNC_MODE_LABELS: Record<string, string> = {
+	auto: 'Automático',
+	manual_override: 'Edición protegida',
+};
+---
+
+<AdminLayout
+	title="GitHub Sync"
+	activeSection="github"
+	newInquiriesCount={Astro.locals.newInquiriesCount}
+	statusMessage={statusMessage}
+	warningMessage={warningMessage}
+	errorMessage={errorMessage}
+	csrfToken={Astro.locals.csrfToken}
+	adminEmail={Astro.locals.adminUser?.email}
+>
+	<AdminPageHeader eyebrow="ADMINISTRACIÓN // GITHUB APP" title="Repositorios GitHub">
+		<form slot="actions" method="POST" action="/dashboard/github/sync">
+			<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+			<input type="hidden" name="scope" value="all" />
+			<input type="hidden" name="return_page" value={String(repoPage.page)} />
+			<input type="hidden" name="return_filter" value={activeFilter} />
+			<button
+				class="btn btn-primary"
+				type="submit"
+				disabled={!configCheck.configured}
+			>
+				<RefreshCw size={18} aria-hidden="true" />
+				<span>Sincronizar con GitHub</span>
+			</button>
+		</form>
+	</AdminPageHeader>
+
+	<AdminKpiGrid
+		heading="Métricas de sincronización"
+		headingId="kpi-github-titulo"
+		items={kpiItems}
+	/>
+
+	<section class="form-stack" aria-labelledby="repos-espejo-titulo" style="margin-bottom: 1.5rem;">
+		<div class="admin-section-toolbar">
+			<h2 id="repos-espejo-titulo">Espejo de repositorios ({repoPage.total})</h2>
+
+			<nav aria-label="Filtrar repositorios">
+				<ul class="chip-list">
+					<li>
+						<a
+							class="chip"
+							href="/dashboard/github"
+							aria-current={activeFilter === 'all' ? 'page' : undefined}
+						>
+							Todos ({repoPage.summary.totalRepos})
+						</a>
+					</li>
+					<li>
+						<a
+							class="chip"
+							href="/dashboard/github?filtro=with_doc"
+							aria-current={activeFilter === 'with_doc' ? 'page' : undefined}
+						>
+							Con documento ({repoPage.summary.withPortfolioDoc})
+						</a>
+					</li>
+					<li>
+						<a
+							class="chip"
+							href="/dashboard/github?filtro=in_stats"
+							aria-current={activeFilter === 'in_stats' ? 'page' : undefined}
+						>
+							En métricas ({repoPage.summary.inLanguageStats})
+						</a>
+					</li>
+				</ul>
+			</nav>
+		</div>
+
+		{repoPage.items.length === 0 ? (
+			<div class="card">
+				<p style="margin-bottom: 0;">
+					{activeFilter === 'all'
+						? 'Aún no hay repositorios registrados. Ejecuta una sincronización para importar tus repositorios.'
+						: 'No hay repositorios que coincidan con el filtro seleccionado.'}
+				</p>
+			</div>
+		) : (
+			<div class="form-stack">
+				<div class="admin-table-wrap">
+					<table class="admin-table">
+						<caption class="sr-only">Espejo local de repositorios sincronizados desde GitHub App</caption>
+						<thead>
+							<tr>
+								<th scope="col">Repositorio</th>
+								<th scope="col">Lenguaje</th>
+								<th scope="col">Documento</th>
+								<th scope="col">Métricas</th>
+								<th scope="col">Acciones</th>
+							</tr>
+						</thead>
+						<tbody>
+							{repoPage.items.map((repo) => (
+								<tr>
+									<th scope="row" data-label="Repositorio">
+										<strong>{repo.fullName}</strong>
+										<ul class="chip-list" style="margin-top: 0.35rem;" aria-label={`Estado de ${repo.fullName}`}>
+											<li class="badge">{repo.isPrivate ? 'Privado' : 'Público'}</li>
+											{!repo.isAccessible && <li class="badge badge-danger">Sin acceso</li>}
+											{repo.isArchived && <li class="badge badge-warning">Archivado</li>}
+											{repo.latestVersion && <li class="badge">{repo.latestVersion}</li>}
+										</ul>
+									</th>
+
+									<td data-label="Lenguaje">{repo.primaryLanguage ?? '—'}</td>
+
+									<td data-label="Documento">
+										{repo.hasPortfolioDoc ? (
+											<div>
+												<span class="badge badge-success">
+													{repo.portfolioDocPath ?? 'PORTFOLIO.md'}
+												</span>
+												{repo.projectSyncMode && (
+													<div class="form-hint" style="margin-top: 0.25rem;">
+														{SYNC_MODE_LABELS[repo.projectSyncMode] ?? repo.projectSyncMode}
+													</div>
+												)}
+											</div>
+										) : (
+											<span class="badge">Sin ficha</span>
+										)}
+									</td>
+
+									<td data-label="Métricas">
+										<form method="POST" action="/dashboard/github">
+											<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+											<input type="hidden" name="action" value="toggle_stats" />
+											<input type="hidden" name="repository_id" value={String(repo.id)} />
+											<input type="hidden" name="return_page" value={String(repoPage.page)} />
+											<input type="hidden" name="return_filter" value={activeFilter} />
+											<input
+												type="hidden"
+												name="next_val"
+												value={repo.includeInLanguageStats ? '0' : '1'}
+											/>
+											<button
+												class={repo.includeInLanguageStats ? 'btn btn-secondary' : 'btn btn-ghost'}
+												type="submit"
+												aria-label={`${repo.includeInLanguageStats ? 'Excluir' : 'Incluir'} ${repo.fullName} en métricas`}
+											>
+												{repo.includeInLanguageStats ? 'Incluido' : 'Excluido'}
+											</button>
+										</form>
+									</td>
+
+									<td data-label="Acciones">
+										<div class="admin-inline-form">
+											{repo.projectId && (
+												<a
+													class="btn btn-secondary"
+													href={`/dashboard/projects/${repo.projectId}`}
+													aria-label={`Editar proyecto de ${repo.fullName}`}
+												>
+													<Pencil size={16} aria-hidden="true" />
+													<span>Editar proyecto</span>
+												</a>
+											)}
+
+											<form method="POST" action="/dashboard/github/sync">
+												<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+												<input type="hidden" name="scope" value="repository" />
+												<input type="hidden" name="repository_id" value={String(repo.id)} />
+												<input type="hidden" name="return_page" value={String(repoPage.page)} />
+												<input type="hidden" name="return_filter" value={activeFilter} />
+												<button
+													class="btn btn-ghost"
+													type="submit"
+													disabled={!configCheck.configured}
+													aria-label={`Sincronizar repositorio ${repo.fullName}`}
+												>
+													<RefreshCw size={16} aria-hidden="true" />
+													<span>Sincronizar</span>
+												</button>
+											</form>
+										</div>
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+
+				<Pagination
+					currentPage={repoPage.page}
+					totalPages={repoPage.totalPages}
+					totalItems={repoPage.total}
+					pageSize={repoPage.pageSize}
+					basePath="/dashboard/github"
+					queryParams={{ filtro: activeFilter !== 'all' ? activeFilter : undefined }}
+					ariaLabel="Paginación de repositorios GitHub"
+				/>
+			</div>
+		)}
+	</section>
+
+	<section class="form-stack" aria-labelledby="sync-logs-titulo">
+		<h2 id="sync-logs-titulo">Auditoría reciente ({syncLogs.length})</h2>
+
+		{syncLogs.length === 0 ? (
+			<div class="card">
+				<p style="margin-bottom: 0;">Aún no hay ejecuciones de sincronización registradas.</p>
+			</div>
+		) : (
+			<div class="admin-table-wrap">
+				<table class="admin-table">
+					<caption class="sr-only">Auditoría de sincronizaciones recientes con GitHub App</caption>
+					<thead>
+						<tr>
+							<th scope="col">Fecha</th>
+							<th scope="col">Ámbito</th>
+							<th scope="col">Estado</th>
+							<th scope="col">Resultado</th>
+							<th scope="col">Detalle</th>
+						</tr>
+					</thead>
+					<tbody>
+						{syncLogs.map((log) => {
+							const statusMeta = SYNC_STATUS_META[log.status] ?? {
+								label: log.status,
+								className: 'badge',
+							};
+							return (
+								<tr>
+									<th scope="row" data-label="Fecha">
+										<time datetime={new Date(log.startedAt).toISOString()}>
+											{new Date(log.startedAt).toLocaleString('es-CL')}
+										</time>
+										{log.triggeredByEmail && (
+											<div class="form-hint">{log.triggeredByEmail}</div>
+										)}
+									</th>
+
+									<td data-label="Ámbito">
+										<span class="badge">{SCOPE_LABELS[log.scope] ?? log.scope}</span>
+										{log.repositoryFullName && (
+											<div class="form-hint">{log.repositoryFullName}</div>
+										)}
+									</td>
+
+									<td data-label="Estado">
+										<span class={statusMeta.className}>{statusMeta.label}</span>
+									</td>
+
+									<td data-label="Resultado">
+										{log.reposScanned} repos · {log.projectsUpdated} proy.
+										{log.rateLimitRemaining !== null && (
+											<div class="form-hint">Cuota restante: {log.rateLimitRemaining}</div>
+										)}
+									</td>
+
+									<td data-label="Detalle">
+										<span class="form-hint">{log.errorMessage ?? 'Sin incidencias'}</span>
+									</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</div>
+		)}
+	</section>
+</AdminLayout>

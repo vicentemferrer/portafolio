@@ -1,5 +1,7 @@
 ---
-import { Mail, MessageCircle } from '@lucide/astro';
+import { Mail } from '@lucide/astro';
+import AdminPageHeader from '../../components/admin/AdminPageHeader.astro';
+import SocialIcon from '../../components/ui/SocialIcon.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import {
 	listContactInquiries,
@@ -48,46 +50,53 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 	csrfToken={Astro.locals.csrfToken}
 	adminEmail={Astro.locals.adminUser?.email}
 >
-	<div class="admin-page-header">
-		<div>
-			<span class="eyebrow">ADMINISTRACIÓN // BANDEJA DE ENTRADA</span>
-			<h1 class="title-3d">Consultas on-site</h1>
-		</div>
-	</div>
+	<AdminPageHeader eyebrow="ADMINISTRACIÓN // BANDEJA DE ENTRADA" title="Consultas" />
 
-	<div class="chip-list" style="margin-bottom: 1.5rem;" aria-label="Filtrar por estado">
-		<a class="chip" href="/dashboard/inquiries" aria-current={activeFilter === 'all' ? 'page' : undefined}>
-			Todas
-		</a>
-		<a
-			class="chip"
-			href="/dashboard/inquiries?estado=new"
-			aria-current={activeFilter === 'new' ? 'page' : undefined}
-		>
-			Nuevas
-		</a>
-		<a
-			class="chip"
-			href="/dashboard/inquiries?estado=replied"
-			aria-current={activeFilter === 'replied' ? 'page' : undefined}
-		>
-			Respondidas
-		</a>
-		<a
-			class="chip"
-			href="/dashboard/inquiries?estado=quoted"
-			aria-current={activeFilter === 'quoted' ? 'page' : undefined}
-		>
-			Cotizadas
-		</a>
-		<a
-			class="chip"
-			href="/dashboard/inquiries?estado=archived"
-			aria-current={activeFilter === 'archived' ? 'page' : undefined}
-		>
-			Archivadas
-		</a>
-	</div>
+	<nav style="margin-bottom: 1.5rem;" aria-label="Filtrar consultas por estado">
+		<ul class="chip-list">
+			<li>
+				<a class="chip" href="/dashboard/inquiries" aria-current={activeFilter === 'all' ? 'page' : undefined}>
+					Todas
+				</a>
+			</li>
+			<li>
+				<a
+					class="chip"
+					href="/dashboard/inquiries?estado=new"
+					aria-current={activeFilter === 'new' ? 'page' : undefined}
+				>
+					Nuevas
+				</a>
+			</li>
+			<li>
+				<a
+					class="chip"
+					href="/dashboard/inquiries?estado=replied"
+					aria-current={activeFilter === 'replied' ? 'page' : undefined}
+				>
+					Respondidas
+				</a>
+			</li>
+			<li>
+				<a
+					class="chip"
+					href="/dashboard/inquiries?estado=quoted"
+					aria-current={activeFilter === 'quoted' ? 'page' : undefined}
+				>
+					Cotizadas
+				</a>
+			</li>
+			<li>
+				<a
+					class="chip"
+					href="/dashboard/inquiries?estado=archived"
+					aria-current={activeFilter === 'archived' ? 'page' : undefined}
+				>
+					Archivadas
+				</a>
+			</li>
+		</ul>
+	</nav>
 
 	{inquiries.length === 0 ? (
 		<div class="card">
@@ -96,12 +105,13 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 	) : (
 		<div class="admin-table-wrap">
 			<table class="admin-table">
+				<caption class="sr-only">Consultas recibidas on-site</caption>
 				<thead>
 					<tr>
-						<th>Solicitante</th>
-						<th>Mensaje y tipos</th>
-						<th>Contacto rápido</th>
-						<th>Estado y notas</th>
+						<th scope="col">Solicitante</th>
+						<th scope="col">Mensaje y tipos</th>
+						<th scope="col">Contacto rápido</th>
+						<th scope="col">Estado y notas</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -120,23 +130,25 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 
 						return (
 							<tr>
-								<td data-label="Solicitante">
+								<th scope="row" data-label="Solicitante">
 									<strong>{inq.name}</strong>
 									<div class="form-hint">
 										{inq.contactChannel.toUpperCase()} · {inq.contactInfo}
 									</div>
 									<div class="form-hint">
-										{new Date(inq.createdAt).toLocaleString('es-CL')}
+										<time datetime={new Date(inq.createdAt).toISOString()}>
+											{new Date(inq.createdAt).toLocaleString('es-CL')}
+										</time>
 									</div>
-								</td>
+								</th>
 
-								<td data-label="Mensaje">
+								<td data-label="Mensaje y tipos">
 									{inq.projectTypes.length > 0 && (
-										<div class="chip-list" style="margin-bottom: 0.5rem;">
+										<ul class="chip-list" style="margin-bottom: 0.5rem;" aria-label={`Tipos de proyecto de ${inq.name}`}>
 											{inq.projectTypes.map((typeLabel) => (
-												<span class="badge badge-cyan">{typeLabel}</span>
+												<li class="badge badge-cyan">{typeLabel}</li>
 											))}
-										</div>
+										</ul>
 									)}
 									<p style="margin-bottom: 0;">{inq.message}</p>
 								</td>
@@ -150,7 +162,7 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 												target="_blank"
 												rel="noopener noreferrer"
 											>
-												<MessageCircle size={17} aria-hidden="true" />
+												<SocialIcon brand="whatsapp" size={17} />
 												<span>WhatsApp</span>
 											</a>
 										)}
@@ -170,7 +182,7 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 										<input type="hidden" name="id" value={String(inq.id)} />
 										<input type="hidden" name="filter" value={activeFilter} />
 
-										<label class="sr-only" for={`status-${inq.id}`}>Estado</label>
+										<label class="sr-only" for={`status-${inq.id}`}>Estado de {inq.name}</label>
 										<select id={`status-${inq.id}`} class="select" name="status">
 											{Object.entries(STATUS_LABELS).map(([val, label]) => (
 												<option value={val} selected={inq.status === val}>
@@ -179,7 +191,7 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 											))}
 										</select>
 
-										<label class="sr-only" for={`notes-${inq.id}`}>Notas internas</label>
+										<label class="sr-only" for={`notes-${inq.id}`}>Notas internas de {inq.name}</label>
 										<textarea
 											id={`notes-${inq.id}`}
 											class="textarea"
@@ -188,7 +200,13 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 											placeholder="Notas internas..."
 										>{inq.adminNotes ?? ''}</textarea>
 
-										<button class="btn btn-primary" type="submit">Guardar</button>
+										<button
+											class="btn btn-primary"
+											type="submit"
+											aria-label={`Guardar estado y notas de ${inq.name}`}
+										>
+											Guardar
+										</button>
 									</form>
 								</td>
 							</tr>

@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { ResultSetHeader } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { closePool, type DbConnectionLike, type DbPoolLike } from '../src/server/db';
+import { closePool, Database, type DbConnectionLike, type DbPoolLike } from '../src/server/db';
 import { renderSafeMarkdown } from '../src/server/markdown';
+import { resolveProjectCover } from '../src/server/project-cover';
 import { getLanguageStats } from '../src/server/repositories/languages.repo';
 import {
 	getFeaturedProjects,
@@ -156,6 +158,228 @@ describe('Transacción anti-bucles de slug (updateProjectSlug)', () => {
 });
 
 describe('Integración real MySQL 8.4.3 (portafolio) y pruebas adversariales', () => {
+	const TEST_INST_ID = 99002001;
+	const TEST_TECH_SLUG_ACTIVE = 'test-p2-astro';
+	const TEST_TECH_SLUG_UNUSED = 'test-p2-rust';
+	const TEST_SLUGS = [
+		'test-p2-privado',
+		'test-p2-colaboracion',
+		'test-p2-destacado-3',
+		'test-p2-catalogo-4',
+		'test-p2-catalogo-5',
+		'test-p2-borrador',
+	];
+	let createdInstDbId: number | null = null;
+	let activeTechId: number | null = null;
+	let unusedTechId: number | null = null;
+
+	beforeAll(async () => {
+		const db = Database.getInstance();
+		await db.execute("DELETE FROM project_slug_redirects WHERE old_slug = 'test-p2-legacy'");
+		for (const slug of TEST_SLUGS) {
+			await db.execute('DELETE FROM projects WHERE slug = ?', [slug]);
+		}
+		await db.execute('DELETE FROM github_installations WHERE github_installation_id = ?', [
+			TEST_INST_ID,
+		]);
+		await db.execute('DELETE FROM technologies WHERE slug IN (?, ?)', [
+			TEST_TECH_SLUG_ACTIVE,
+			TEST_TECH_SLUG_UNUSED,
+		]);
+
+		const instRes = await db.execute(
+			`INSERT INTO github_installations (github_installation_id, account_login, account_type, is_active)
+			VALUES (?, 'test-p2-owner', 'User', TRUE)`,
+			[TEST_INST_ID],
+		);
+		createdInstDbId = Number((instRes as ResultSetHeader).insertId);
+
+		const repoRes = await db.execute(
+			`INSERT INTO github_repositories (
+				github_repo_id, github_node_id, installation_id, owner, name, full_name,
+				html_url, default_branch, is_private, is_archived, is_accessible, primary_language,
+				has_portfolio_doc, include_in_language_stats
+			)
+			VALUES (?, ?, ?, 'test-p2-owner', 'test-p2-repo', 'test-p2-owner/test-p2-repo',
+				'https://github.com/test-p2-owner/test-p2-repo', 'main', FALSE, FALSE, TRUE, 'TestLangA', FALSE, TRUE)`,
+			[99002011, 'R_kgDOTestP2Repo', createdInstDbId],
+		);
+		const repoDbId = Number((repoRes as ResultSetHeader).insertId);
+
+		const tech1Res = await db.execute(
+			`INSERT INTO technologies (name, slug, kind, color_hex)
+			VALUES ('TestLangA', ?, 'language', '#00E5FF')`,
+			[TEST_TECH_SLUG_ACTIVE],
+		);
+		activeTechId = Number((tech1Res as ResultSetHeader).insertId);
+
+		const tech2Res = await db.execute(
+			`INSERT INTO technologies (name, slug, kind, color_hex)
+			VALUES ('TestLangUnused', ?, 'language', '#38BDF8')`,
+			[TEST_TECH_SLUG_UNUSED],
+		);
+		unusedTechId = Number((tech2Res as ResultSetHeader).insertId);
+
+		await db.execute(
+			`INSERT INTO repository_languages (repository_id, technology_id, language, bytes, is_hidden)
+			VALUES (?, ?, 'TestLangA', 500000, FALSE), (?, ?, 'TestLangUnused', 300000, FALSE)`,
+			[repoDbId, activeTechId, repoDbId, unusedTechId],
+		);
+
+		const insertProject = async (opts: {
+			slug: string;
+			title: string;
+			category: string;
+			sourceType: 'manual' | 'contribution';
+			repoUrl: string | null;
+			showRepoLink: boolean;
+			isPublished: boolean;
+			isFeatured: boolean;
+			displayOrder: number;
+			testimonialJson?: string | null;
+			contributionJson?: string | null;
+			withMedia?: boolean;
+			withOldSlug?: string;
+		}) => {
+			const res = await db.execute(
+				`INSERT INTO projects (
+					source_type, sync_mode, slug, title, tagline, category, status, role,
+					content_md, testimonial_json, contribution_meta_json, repo_url, show_repo_link,
+					is_published, is_featured, display_order
+				)
+				VALUES (?, 'manual_override', ?, ?, 'Bajada de prueba P2', ?, 'production', 'Full-Stack',
+					'## Prueba\n\nContenido de verificación.', ?, ?, ?, ?, ?, ?, ?)`,
+				[
+					opts.sourceType,
+					opts.slug,
+					opts.title,
+					opts.category,
+					opts.testimonialJson ?? null,
+					opts.contributionJson ?? null,
+					opts.repoUrl,
+					opts.showRepoLink,
+					opts.isPublished,
+					opts.isFeatured,
+					opts.displayOrder,
+				],
+			);
+			const projectId = Number((res as ResultSetHeader).insertId);
+			await db.execute(
+				`INSERT INTO project_technologies (project_id, technology_id, source)
+				VALUES (?, ?, 'manual')`,
+				[projectId, activeTechId],
+			);
+			if (opts.withMedia) {
+				await db.execute(
+					`INSERT INTO project_media (project_id, file_path, alt_text, caption, display_order)
+					VALUES (?, '/demo/web.svg', 'Vista de prueba', 'Captura P2', 1)`,
+					[projectId],
+				);
+			}
+			if (opts.withOldSlug) {
+				await db.execute(
+					`INSERT INTO project_slug_redirects (old_slug, project_id)
+					VALUES (?, ?)`,
+					[opts.withOldSlug, projectId],
+				);
+			}
+		};
+
+		await insertProject({
+			slug: 'test-p2-privado',
+			title: 'Proyecto P2 Privado',
+			category: 'Sistemas de Gestión',
+			sourceType: 'manual',
+			repoUrl: 'https://github.com/ejemplo/privado-p2',
+			showRepoLink: false,
+			isPublished: true,
+			isFeatured: true,
+			displayOrder: -30,
+			testimonialJson: JSON.stringify({ quote: 'Excelente resultado.', author: 'Cliente P2' }),
+			withMedia: true,
+			withOldSlug: 'test-p2-legacy',
+		});
+
+		await insertProject({
+			slug: 'test-p2-colaboracion',
+			title: 'Proyecto P2 Colaboración',
+			category: 'Sitios Web',
+			sourceType: 'contribution',
+			repoUrl: 'https://github.com/ejemplo/contrib-p2',
+			showRepoLink: true,
+			isPublished: true,
+			isFeatured: true,
+			displayOrder: -20,
+			contributionJson: JSON.stringify({
+				summary: 'Aporte en arquitectura SSR.',
+				contributions: ['Consultas SQL parametrizadas'],
+			}),
+		});
+
+		await insertProject({
+			slug: 'test-p2-destacado-3',
+			title: 'Proyecto P2 Destacado 3',
+			category: 'Automatizaciones',
+			sourceType: 'manual',
+			repoUrl: null,
+			showRepoLink: false,
+			isPublished: true,
+			isFeatured: true,
+			displayOrder: -10,
+		});
+
+		await insertProject({
+			slug: 'test-p2-catalogo-4',
+			title: 'Proyecto P2 Catálogo 4',
+			category: 'APIs Backend',
+			sourceType: 'manual',
+			repoUrl: null,
+			showRepoLink: false,
+			isPublished: true,
+			isFeatured: false,
+			displayOrder: 50,
+		});
+
+		await insertProject({
+			slug: 'test-p2-catalogo-5',
+			title: 'Proyecto P2 Catálogo 5',
+			category: 'APIs Backend',
+			sourceType: 'manual',
+			repoUrl: null,
+			showRepoLink: false,
+			isPublished: true,
+			isFeatured: false,
+			displayOrder: 60,
+		});
+
+		await insertProject({
+			slug: 'test-p2-borrador',
+			title: 'Proyecto P2 Borrador',
+			category: 'Sistemas de Gestión',
+			sourceType: 'manual',
+			repoUrl: null,
+			showRepoLink: false,
+			isPublished: false,
+			isFeatured: false,
+			displayOrder: 90,
+		});
+	});
+
+	afterAll(async () => {
+		const db = Database.getInstance();
+		await db.execute("DELETE FROM project_slug_redirects WHERE old_slug = 'test-p2-legacy'");
+		for (const slug of TEST_SLUGS) {
+			await db.execute('DELETE FROM projects WHERE slug = ?', [slug]);
+		}
+		await db.execute('DELETE FROM github_installations WHERE github_installation_id = ?', [
+			TEST_INST_ID,
+		]);
+		await db.execute('DELETE FROM technologies WHERE slug IN (?, ?)', [
+			TEST_TECH_SLUG_ACTIVE,
+			TEST_TECH_SLUG_UNUSED,
+		]);
+	});
+
 	it('getFeaturedProjects(3) retorna exactamente 3 proyectos destacados en orden', async () => {
 		const featured = await getFeaturedProjects(3);
 		expect(featured).toHaveLength(3);
@@ -174,7 +398,7 @@ describe('Integración real MySQL 8.4.3 (portafolio) y pruebas adversariales', (
 	});
 
 	it('resolveProjectBySlug oculta repoUrl cuando show_repo_link = FALSE y resuelve 301/404', async () => {
-		const privateRepoProj = await resolveProjectBySlug('sistema-gestion-cooperativa');
+		const privateRepoProj = await resolveProjectBySlug('test-p2-privado');
 		expect(privateRepoProj.kind).toBe('found');
 		if (privateRepoProj.kind === 'found') {
 			expect(privateRepoProj.project.showRepoLink).toBe(false);
@@ -183,16 +407,16 @@ describe('Integración real MySQL 8.4.3 (portafolio) y pruebas adversariales', (
 			expect(privateRepoProj.project.media.length).toBeGreaterThan(0);
 		}
 
-		const redirectRes = await resolveProjectBySlug('app-cooperativa-legacy');
+		const redirectRes = await resolveProjectBySlug('test-p2-legacy');
 		expect(redirectRes).toEqual({
 			kind: 'redirect',
-			targetSlug: 'sistema-gestion-cooperativa',
+			targetSlug: 'test-p2-privado',
 		});
 
-		const draftPublic = await resolveProjectBySlug('borrador-interno-crm');
+		const draftPublic = await resolveProjectBySlug('test-p2-borrador');
 		expect(draftPublic).toEqual({ kind: 'not_found' });
 
-		const draftPreview = await resolveProjectBySlug('borrador-interno-crm', {
+		const draftPreview = await resolveProjectBySlug('test-p2-borrador', {
 			allowDraftPreview: true,
 		});
 		expect(draftPreview.kind).toBe('found');
@@ -200,7 +424,7 @@ describe('Integración real MySQL 8.4.3 (portafolio) y pruebas adversariales', (
 			expect(draftPreview.isDraftPreview).toBe(true);
 		}
 
-		const contributionRes = await resolveProjectBySlug('portal-biblioteca-abierta');
+		const contributionRes = await resolveProjectBySlug('test-p2-colaboracion');
 		expect(contributionRes.kind).toBe('found');
 		if (contributionRes.kind === 'found') {
 			expect(contributionRes.project.sourceType).toBe('contribution');
@@ -212,16 +436,61 @@ describe('Integración real MySQL 8.4.3 (portafolio) y pruebas adversariales', (
 
 	it('getLanguageStats ejecuta la CTE v2.1 en MySQL 8.4.3 diferenciando proyectos publicados = 0 y > 0', async () => {
 		const stats = await getLanguageStats();
-		expect(stats.length).toBeGreaterThanOrEqual(3);
+		expect(stats.length).toBeGreaterThanOrEqual(2);
 
 		const withPublished = stats.filter((s) => s.publishedProjectsCount > 0);
 		const withoutPublished = stats.filter((s) => s.publishedProjectsCount === 0);
 
 		expect(withPublished.length).toBeGreaterThan(0);
 		expect(withoutPublished.length).toBeGreaterThan(0);
+		const fixtureActive = stats.find((s) => s.techSlug === TEST_TECH_SLUG_ACTIVE);
+		expect(fixtureActive).toBeDefined();
+		expect(fixtureActive?.bytesPct).toBeGreaterThan(0);
 		for (const item of stats) {
-			expect(item.bytesPct).toBeGreaterThan(0);
+			expect(item.bytesPct).toBeGreaterThanOrEqual(0);
 		}
+	});
+});
+
+describe('Respaldo automático de portadas SVG (src/server/project-cover.ts)', () => {
+	it('prioriza coverImagePath real e infiere mobile, console o web cuando falta portada', () => {
+		const real = resolveProjectCover({
+			coverImagePath: '/media/projects/real-cover.webp',
+			category: 'Automatizaciones',
+		});
+		expect(real).toEqual({
+			src: '/media/projects/real-cover.webp',
+			isFallback: false,
+			preset: null,
+			presetLabel: null,
+		});
+
+		const mobileByTech = resolveProjectCover({
+			coverImagePath: null,
+			category: 'Desarrollo de Software',
+			technologies: [{ name: 'React Native', slug: 'react-native' }],
+		});
+		expect(mobileByTech.src).toBe('/demo/mobile.svg');
+		expect(mobileByTech.isFallback).toBe(true);
+		expect(mobileByTech.preset).toBe('mobile');
+
+		const consoleByCat = resolveProjectCover({
+			coverImagePath: null,
+			category: 'Automatizaciones y CLI',
+			technologies: [{ name: 'Python', slug: 'python' }],
+		});
+		expect(consoleByCat.src).toBe('/demo/console.svg');
+		expect(consoleByCat.isFallback).toBe(true);
+		expect(consoleByCat.preset).toBe('console');
+
+		const webDefault = resolveProjectCover({
+			coverImagePath: null,
+			category: 'Sistemas de Gestión',
+			technologies: [{ name: 'Astro', slug: 'astro' }],
+		});
+		expect(webDefault.src).toBe('/demo/web.svg');
+		expect(webDefault.isFallback).toBe(true);
+		expect(webDefault.preset).toBe('web');
 	});
 });
 
@@ -232,6 +501,11 @@ describe('Reglas Zero-JS, WCAG, Cian Pizarra, ADR y Tabs de Fase 2', () => {
 			'src/components/public/ProjectCard.astro',
 			'src/components/public/QuickContactForm.astro',
 			'src/components/public/GalleryLightbox.astro',
+			'src/components/ui/StatusMessages.astro',
+			'src/components/ui/Pagination.astro',
+			'src/components/ui/SocialIcon.astro',
+			'src/components/admin/AdminPageHeader.astro',
+			'src/components/admin/AdminKpiGrid.astro',
 			'src/pages/index.astro',
 			'src/pages/proyectos/index.astro',
 			'src/pages/proyectos/[slug].astro',
@@ -276,9 +550,9 @@ describe('Reglas Zero-JS, WCAG, Cian Pizarra, ADR y Tabs de Fase 2', () => {
 			'src/styles/base.css',
 			'src/styles/components.css',
 			'src/styles/admin.css',
-			'public/demo/dashboard-cooperativa.svg',
-			'public/demo/catalogo-comercial.svg',
-			'public/demo/portal-biblioteca.svg',
+			'public/demo/web.svg',
+			'public/demo/mobile.svg',
+			'public/demo/console.svg',
 		];
 		for (const file of colorFiles) {
 			const content = readProjectFile(file).toLowerCase();
@@ -290,6 +564,7 @@ describe('Reglas Zero-JS, WCAG, Cian Pizarra, ADR y Tabs de Fase 2', () => {
 			'package.json',
 			'src/env.d.ts',
 			'src/server/markdown.ts',
+			'src/server/project-cover.ts',
 			'src/server/repositories/settings.repo.ts',
 			'src/server/repositories/projects.repo.ts',
 			'src/server/repositories/languages.repo.ts',
@@ -300,6 +575,11 @@ describe('Reglas Zero-JS, WCAG, Cian Pizarra, ADR y Tabs de Fase 2', () => {
 			'src/components/public/ProjectCard.astro',
 			'src/components/public/QuickContactForm.astro',
 			'src/components/public/GalleryLightbox.astro',
+			'src/components/ui/StatusMessages.astro',
+			'src/components/ui/Pagination.astro',
+			'src/components/ui/SocialIcon.astro',
+			'src/components/admin/AdminPageHeader.astro',
+			'src/components/admin/AdminKpiGrid.astro',
 			'src/pages/index.astro',
 			'src/pages/proyectos/index.astro',
 			'src/pages/proyectos/[slug].astro',

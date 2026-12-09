@@ -17,13 +17,17 @@
 	},
 	"dependencies": {
 		"@astrojs/node": "^11.1.15",
+		"@iconify-json/simple-icons": "^1.2.106",
 		"@lucide/astro": "^1.88.0",
+		"@octokit/app": "^16.1.5",
 		"argon2": "^0.45.2",
 		"astro": "7.4.14",
+		"astro-icon": "^1.2.0",
 		"marked": "^18.4.0",
 		"mysql2": "^3.26.1",
 		"sanitize-html": "^2.18.2",
-		"sharp": "^0.35.6"
+		"sharp": "^0.35.6",
+		"yaml": "^2.9.1"
 	},
 	"devDependencies": {
 		"@astrojs/check": "^0.9.12",

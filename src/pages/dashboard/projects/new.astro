@@ -1,5 +1,6 @@
 ---
-import { ArrowLeft, Plus } from '@lucide/astro';
+import { Plus } from '@lucide/astro';
+import AdminPageHeader from '../../../components/admin/AdminPageHeader.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { parseAdminProjectFormData } from '../../../server/admin-project-form';
 import { createAdminProject } from '../../../server/repositories/projects.repo';
@@ -30,15 +31,11 @@ const technologies = await listAllTechnologies();
 	csrfToken={Astro.locals.csrfToken}
 	adminEmail={Astro.locals.adminUser?.email}
 >
-	<div class="admin-page-header">
-		<div>
-			<a class="breadcrumb" href="/dashboard/projects">
-				<ArrowLeft size={16} aria-hidden="true" />
-				<span>Volver a Proyectos</span>
-			</a>
-			<h1 class="title-3d">Nuevo proyecto</h1>
-		</div>
-	</div>
+	<AdminPageHeader
+		title="Nuevo proyecto"
+		backHref="/dashboard/projects"
+		backLabel="Volver a Proyectos"
+	/>
 
 	<form class="card form-stack" method="POST" action="/dashboard/projects/new">
 		<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
@@ -136,16 +133,19 @@ const technologies = await listAllTechnologies();
 			</div>
 		</fieldset>
 
-		<div class="actions-row">
-			<label class="choice-card">
-				<input type="checkbox" name="is_published" value="1" />
-				<span>Publicar inmediatamente</span>
-			</label>
-			<label class="choice-card">
-				<input type="checkbox" name="is_featured" value="1" />
-				<span>Destacar en portada</span>
-			</label>
-		</div>
+		<fieldset class="quote-fieldset">
+			<legend>Visibilidad y publicación</legend>
+			<div class="actions-row">
+				<label class="choice-card">
+					<input type="checkbox" name="is_published" value="1" />
+					<span>Publicar inmediatamente</span>
+				</label>
+				<label class="choice-card">
+					<input type="checkbox" name="is_featured" value="1" />
+					<span>Destacar en portada</span>
+				</label>
+			</div>
+		</fieldset>
 
 		<div>
 			<button class="btn btn-primary" type="submit">

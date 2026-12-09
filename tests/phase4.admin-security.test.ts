@@ -352,7 +352,7 @@ describe('Reglas Zero-JS, tablas responsivas y Tabs estrictos en /login, /logout
 			'src/pages/dashboard/projects/index.astro',
 			'src/pages/dashboard/projects/new.astro',
 			'src/pages/dashboard/projects/[id].astro',
-			'src/pages/dashboard/github.astro',
+			'src/pages/dashboard/github/index.astro',
 		];
 
 		for (const file of adminPages) {

@@ -1,5 +1,6 @@
 ---
-import { ArrowLeft, MessageCircle } from '@lucide/astro';
+import { ArrowLeft } from '@lucide/astro';
+import SocialIcon from '../components/ui/SocialIcon.astro';
 import PublicLayout from '../layouts/PublicLayout.astro';
 import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
 
@@ -37,7 +38,7 @@ const whatsappUrl = buildWhatsAppUrl(
 						target={whatsappUrl ? '_blank' : undefined}
 						rel={whatsappUrl ? 'noopener noreferrer' : undefined}
 					>
-						<MessageCircle size={18} aria-hidden="true" />
+						<SocialIcon brand="whatsapp" size={18} />
 						<span>Hablar por WhatsApp</span>
 					</a>
 				</div>

@@ -1,6 +1,8 @@
 ---
-import { ArrowLeft, ExternalLink, GitFork, Lock } from '@lucide/astro';
+import { ArrowLeft, ExternalLink, Lock } from '@lucide/astro';
 import GalleryLightbox from '../../components/public/GalleryLightbox.astro';
+import SocialIcon from '../../components/ui/SocialIcon.astro';
+import StatusMessages from '../../components/ui/StatusMessages.astro';
 import PublicLayout from '../../layouts/PublicLayout.astro';
 import { renderSafeMarkdown } from '../../server/markdown';
 import { resolveProjectBySlug, type ProjectStatus } from '../../server/repositories/projects.repo';
@@ -32,6 +34,7 @@ const safeContentHtml = project ? renderSafeMarkdown(project.contentMd) : '';
 const hasContributionBlock = Boolean(
 	project && project.sourceType === 'contribution' && project.contributionMeta,
 );
+const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : null);
 ---
 
 {project ? (
@@ -45,16 +48,20 @@ const hasContributionBlock = Boolean(
 	>
 		<section class="section-block">
 			<div class="container">
-				{isDraftPreview && (
-					<p class="alert alert-warning" role="status">
-						Vista previa de borrador (visible únicamente con sesión administrativa activa).
-					</p>
-				)}
+				<StatusMessages
+					warningMessage={
+						isDraftPreview
+							? 'Vista previa de borrador (visible únicamente con sesión administrativa activa).'
+							: null
+					}
+				/>
 
-				<a class="breadcrumb" href="/proyectos">
-					<ArrowLeft size={17} aria-hidden="true" />
-					<span>Volver a Proyectos / Caso de Estudio</span>
-				</a>
+				<nav aria-label="Ruta de retorno">
+					<a class="breadcrumb" href="/proyectos">
+						<ArrowLeft size={17} aria-hidden="true" />
+						<span>Volver a Proyectos / Caso de Estudio</span>
+					</a>
+				</nav>
 
 				<span class="eyebrow">{project.category} // CASO DE ESTUDIO</span>
 				<h1 class="title-3d">{project.title}</h1>
@@ -87,13 +94,22 @@ const hasContributionBlock = Boolean(
 						</dl>
 
 						{project.technologies.length > 0 && (
-							<div class="chip-list" style="margin-top: 1rem;">
-								{project.technologies.map((tech) => (
-									<a class="chip" href={`/proyectos?tech=${encodeURIComponent(tech.slug)}`}>
-										{tech.name}
-									</a>
-								))}
-							</div>
+							<ul class="chip-list" style="margin-top: 1rem;" aria-label="Tecnologías del proyecto">
+								{project.technologies.map((tech) => {
+									const colorHex = toSafeHex(tech.colorHex);
+									return (
+										<li>
+											<a
+												class={colorHex ? 'chip tech-accent' : 'chip'}
+												style={colorHex ? `--tech-color: ${colorHex};` : undefined}
+												href={`/proyectos?tech=${encodeURIComponent(tech.slug)}`}
+											>
+												{tech.name}
+											</a>
+										</li>
+									);
+								})}
+							</ul>
 						)}
 
 						<div class="actions-row" style="margin-top: 1rem;">
@@ -115,7 +131,7 @@ const hasContributionBlock = Boolean(
 									target="_blank"
 									rel="noopener noreferrer"
 								>
-									<GitFork size={17} aria-hidden="true" />
+									<SocialIcon brand="github" size={17} />
 									<span>Ver repositorio</span>
 								</a>
 							) : (
@@ -190,17 +206,23 @@ const hasContributionBlock = Boolean(
 
 							{project.technologies.length > 0 && (
 								<div style="margin-top: 1.25rem;">
-									<span class="filter-label">Tecnologías</span>
-									<div class="chip-list" style="margin-top: 0.5rem;">
-										{project.technologies.map((tech) => (
-											<a
-												class="chip"
-												href={`/proyectos?tech=${encodeURIComponent(tech.slug)}`}
-											>
-												{tech.name}
-											</a>
-										))}
-									</div>
+									<h3 class="filter-label" style="margin: 0;">Tecnologías</h3>
+									<ul class="chip-list" style="margin-top: 0.5rem;">
+										{project.technologies.map((tech) => {
+											const colorHex = toSafeHex(tech.colorHex);
+											return (
+												<li>
+													<a
+														class={colorHex ? 'chip tech-accent' : 'chip'}
+														style={colorHex ? `--tech-color: ${colorHex};` : undefined}
+														href={`/proyectos?tech=${encodeURIComponent(tech.slug)}`}
+													>
+														{tech.name}
+													</a>
+												</li>
+											);
+										})}
+									</ul>
 								</div>
 							)}
 
@@ -224,7 +246,7 @@ const hasContributionBlock = Boolean(
 										target="_blank"
 										rel="noopener noreferrer"
 									>
-										<GitFork size={17} aria-hidden="true" />
+										<SocialIcon brand="github" size={17} />
 										<span>Ver repositorio</span>
 									</a>
 								) : (
@@ -237,17 +259,19 @@ const hasContributionBlock = Boolean(
 						</div>
 
 						{project.testimonial && (
-							<div class="testimonial-card">
-								<blockquote>“{project.testimonial.quote}”</blockquote>
-								<p class="testimonial-author">
-									— {project.testimonial.author}
+							<figure class="testimonial-card">
+								<blockquote>
+									<p style="margin-bottom: 0;">“{project.testimonial.quote}”</p>
+								</blockquote>
+								<figcaption class="testimonial-author">
+									— <cite>{project.testimonial.author}</cite>
 									{project.testimonial.role ? `, ${project.testimonial.role}` : ''}
-								</p>
-							</div>
+								</figcaption>
+							</figure>
 						)}
 
 						<div class="card-elevated">
-							<h3>¿Necesitas algo similar?</h3>
+							<h2>¿Necesitas algo similar?</h2>
 							<p>Cuéntame tu caso y evaluamos la mejor alternativa para tu negocio.</p>
 							<a class="btn btn-primary" href="/cotizar">Cotizar proyecto similar</a>
 						</div>

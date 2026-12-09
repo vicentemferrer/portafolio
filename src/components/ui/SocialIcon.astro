@@ -1,0 +1,23 @@
+---
+import { Icon } from 'astro-icon/components';
+
+export type SocialBrand = 'whatsapp' | 'github' | 'linkedin';
+
+interface Props {
+	brand: SocialBrand;
+	size?: number;
+	class?: string;
+}
+
+const { brand, size = 18, class: className } = Astro.props;
+
+const ICON_NAMES: Record<SocialBrand, string> = {
+	whatsapp: 'simple-icons:whatsapp',
+	github: 'simple-icons:github',
+	linkedin: 'simple-icons:linkedin',
+};
+
+const iconName = ICON_NAMES[brand];
+---
+
+<Icon name={iconName} width={size} height={size} class={className} aria-hidden="true" />

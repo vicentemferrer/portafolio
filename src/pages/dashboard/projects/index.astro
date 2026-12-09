@@ -1,5 +1,6 @@
 ---
 import { Eye, Pencil, Plus } from '@lucide/astro';
+import AdminPageHeader from '../../../components/admin/AdminPageHeader.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import {
 	listAdminProjects,
@@ -32,6 +33,17 @@ const statusMessage =
 	Astro.url.searchParams.get('ok') === 'actualizado'
 		? 'Estado u orden del proyecto actualizado.'
 		: null;
+
+const SOURCE_LABELS: Record<string, string> = {
+	github: 'GitHub',
+	contribution: 'Colaboración',
+	manual: 'Manual',
+};
+
+const SYNC_MODE_LABELS: Record<string, string> = {
+	auto: 'Automático',
+	manual_override: 'Edición protegida',
+};
 ---
 
 <AdminLayout
@@ -42,52 +54,57 @@ const statusMessage =
 	csrfToken={Astro.locals.csrfToken}
 	adminEmail={Astro.locals.adminUser?.email}
 >
-	<div class="admin-page-header">
-		<div>
-			<span class="eyebrow">ADMINISTRACIÓN // PORTAFOLIO UNIFICADO</span>
-			<h1 class="title-3d">Proyectos</h1>
-		</div>
-		<a class="btn btn-primary" href="/dashboard/projects/new">
+	<AdminPageHeader eyebrow="ADMINISTRACIÓN // PORTAFOLIO" title="Proyectos">
+		<a slot="actions" class="btn btn-primary" href="/dashboard/projects/new">
 			<Plus size={18} aria-hidden="true" />
 			<span>Nuevo proyecto</span>
 		</a>
-	</div>
+	</AdminPageHeader>
 
-	<div class="admin-table-wrap">
-		<table class="admin-table">
-			<thead>
-				<tr>
-					<th>Proyecto</th>
-					<th>Origen / Sync</th>
-					<th>Orden</th>
-					<th>Publicado</th>
-					<th>Destacado</th>
-					<th>Acciones</th>
-				</tr>
-			</thead>
-			<tbody>
-				{projects.map((project) => (
+	{projects.length === 0 ? (
+		<div class="card">
+			<p style="margin-bottom: 0;">
+				No hay proyectos registrados todavía. Crea uno nuevo o sincroniza tus repositorios con
+				<code>PORTFOLIO.md</code> desde GitHub.
+			</p>
+		</div>
+	) : (
+		<div class="admin-table-wrap">
+			<table class="admin-table">
+				<caption class="sr-only">Listado de proyectos del portafolio</caption>
+				<thead>
 					<tr>
-						<td data-label="Proyecto">
-							<strong>{project.title}</strong>
-							<div class="form-hint">
-								<code>/{project.slug}</code> · {project.category}
-							</div>
-						</td>
+						<th scope="col">Proyecto</th>
+						<th scope="col">Origen / Modo</th>
+						<th scope="col">Orden</th>
+						<th scope="col">Publicado</th>
+						<th scope="col">Destacado</th>
+						<th scope="col">Acciones</th>
+					</tr>
+				</thead>
+				<tbody>
+					{projects.map((project) => (
+						<tr>
+							<th scope="row" data-label="Proyecto">
+								<strong>{project.title}</strong>
+								<div class="form-hint">
+									<code>/{project.slug}</code> · {project.category}
+								</div>
+							</th>
 
-						<td data-label="Origen / Sync">
-							<div class="chip-list">
-								<span class="badge">{project.sourceType}</span>
-								<span class="badge badge-cyan">{project.syncMode}</span>
-							</div>
-						</td>
+							<td data-label="Origen / Modo">
+								<ul class="chip-list" aria-label={`Origen y modo de sincronización de ${project.title}`}>
+									<li class="badge">{SOURCE_LABELS[project.sourceType] ?? project.sourceType}</li>
+									<li class="badge badge-cyan">{SYNC_MODE_LABELS[project.syncMode] ?? project.syncMode}</li>
+								</ul>
+							</td>
 
 						<td data-label="Orden">
 							<form class="admin-inline-form" method="POST" action="/dashboard/projects">
 								<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 								<input type="hidden" name="action" value="set_order" />
 								<input type="hidden" name="id" value={String(project.id)} />
-								<label class="sr-only" for={`order-${project.id}`}>Orden</label>
+								<label class="sr-only" for={`order-${project.id}`}>Orden de {project.title}</label>
 								<input
 									id={`order-${project.id}`}
 									class="admin-inline-input"
@@ -95,7 +112,13 @@ const statusMessage =
 									name="display_order"
 									value={project.displayOrder}
 								/>
-								<button class="btn btn-ghost" type="submit">OK</button>
+								<button
+									class="btn btn-ghost"
+									type="submit"
+									aria-label={`Guardar orden de ${project.title}`}
+								>
+									OK
+								</button>
 							</form>
 						</td>
 
@@ -108,6 +131,7 @@ const statusMessage =
 								<button
 									class={project.isPublished ? 'btn btn-secondary' : 'btn btn-ghost'}
 									type="submit"
+									aria-label={`${project.isPublished ? 'Pasar a borrador' : 'Publicar'} ${project.title}`}
 								>
 									{project.isPublished ? 'Publicado' : 'Borrador'}
 								</button>
@@ -123,6 +147,7 @@ const statusMessage =
 								<button
 									class={project.isFeatured ? 'btn btn-primary' : 'btn btn-ghost'}
 									type="submit"
+									aria-label={`${project.isFeatured ? 'Quitar destacado de' : 'Destacar'} ${project.title}`}
 								>
 									{project.isFeatured ? 'Destacado' : 'Normal'}
 								</button>
@@ -131,7 +156,11 @@ const statusMessage =
 
 						<td data-label="Acciones">
 							<div class="admin-inline-form">
-								<a class="btn btn-secondary" href={`/dashboard/projects/${project.id}`}>
+								<a
+									class="btn btn-secondary"
+									href={`/dashboard/projects/${project.id}`}
+									aria-label={`Editar ${project.title}`}
+								>
 									<Pencil size={16} aria-hidden="true" />
 									<span>Editar</span>
 								</a>
@@ -140,6 +169,7 @@ const statusMessage =
 									href={`/proyectos/${project.slug}${project.isPublished ? '' : '?preview=1'}`}
 									target="_blank"
 									rel="noopener noreferrer"
+									aria-label={`Ver ${project.title} en nueva pestaña`}
 								>
 									<Eye size={16} aria-hidden="true" />
 									<span>Ver</span>
@@ -148,7 +178,8 @@ const statusMessage =
 						</td>
 					</tr>
 				))}
-			</tbody>
-		</table>
-	</div>
+				</tbody>
+			</table>
+		</div>
+	)}
 </AdminLayout>

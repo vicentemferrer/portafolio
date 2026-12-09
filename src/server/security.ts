@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -17,14 +18,92 @@ const DEFAULT_MIN_ELAPSED_MS = 2500;
 const DEFAULT_MAX_AGE_MS = 7_200_000;
 const FORM_TOKEN_RE = /^(\d{10,16})\.([a-f0-9]{64})$/;
 
-// Lee variables desde process.env con respaldo en import.meta.env para SSR.
+interface DotEnvCache {
+	path: string;
+	mtimeMs: number;
+	values: Record<string, string>;
+}
+
+let dotEnvCache: DotEnvCache | null = null;
+
+function parseDotEnvContent(raw: string): Record<string, string> {
+	const parsed: Record<string, string> = {};
+	for (const originalLine of raw.split(/\r?\n/)) {
+		let line = originalLine.trim();
+		if (!line || line.startsWith('#')) {
+			continue;
+		}
+		if (line.startsWith('export ')) {
+			line = line.slice(7).trim();
+		}
+		const eqIndex = line.indexOf('=');
+		if (eqIndex <= 0) {
+			continue;
+		}
+		const key = line.slice(0, eqIndex).trim();
+		if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+			continue;
+		}
+		let value = line.slice(eqIndex + 1).trim();
+		if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+			value = value
+				.slice(1, -1)
+				.replace(/\\n/g, '\n')
+				.replace(/\\r/g, '\r')
+				.replace(/\\"/g, '"')
+				.replace(/\\\\/g, '\\');
+		} else if (value.startsWith("'") && value.endsWith("'") && value.length >= 2) {
+			value = value.slice(1, -1);
+		} else {
+			const commentIndex = value.indexOf(' #');
+			if (commentIndex !== -1) {
+				value = value.slice(0, commentIndex).trim();
+			}
+		}
+		parsed[key] = value;
+	}
+	return parsed;
+}
+
+function readDotEnvCached(): Record<string, string> {
+	const envPath = path.resolve('.env');
+	try {
+		const stat = fsSync.statSync(envPath);
+		if (dotEnvCache && dotEnvCache.path === envPath && dotEnvCache.mtimeMs === stat.mtimeMs) {
+			return dotEnvCache.values;
+		}
+		const content = fsSync.readFileSync(envPath, 'utf8');
+		const values = parseDotEnvContent(content);
+		dotEnvCache = { path: envPath, mtimeMs: stat.mtimeMs, values };
+		return values;
+	} catch {
+		return {};
+	}
+}
+
+// Lee variables desde process.env, import.meta.env y .env local (cacheado por mtimeMs).
 export function getServerEnv(key: string): string | undefined {
+	if (process.env.VITEST && Object.prototype.hasOwnProperty.call(process.env, key)) {
+		return process.env[key];
+	}
+
 	const fromProcess = process.env[key];
-	if (fromProcess !== undefined) {
+	if (fromProcess !== undefined && fromProcess.trim().length > 0) {
 		return fromProcess;
 	}
+
 	const metaEnv = (import.meta as { env?: Record<string, string | undefined> }).env;
-	return metaEnv?.[key];
+	const fromMeta = metaEnv?.[key];
+	if (fromMeta !== undefined && fromMeta.trim().length > 0) {
+		return fromMeta;
+	}
+
+	const fromDotEnv = readDotEnvCached()[key];
+	if (fromDotEnv !== undefined && fromDotEnv.trim().length > 0) {
+		return fromDotEnv;
+	}
+
+	return fromProcess ?? fromMeta;
 }
 
 export function getStorageDir(): string {
