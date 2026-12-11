@@ -30,6 +30,9 @@
 │
 ├── /media/[...path]                # Servicio seguro de imágenes WebP desde storage externo
 ├── /api/contacto                   # [POST] Recepción anti-spam -> PRG 303 + alerta webhook opcional
+├── /robots.txt                     # Reglas SEO para rastreadores + enlace a /sitemap.xml
+├── /sitemap.xml                    # Sitemap XML dinámico (vistas públicas + proyectos publicados)
+├── /health                         # [GET] Healthcheck JSON (verificación servidor + MySQL)
 │
 ├── /login                              # [GET, POST] Login con bloqueo persistente (login_attempts)
 ├── /logout                             # [POST] Cierre de sesión protegido (CSRF + Origin)
@@ -66,6 +69,9 @@
 | `/go/[slug]` | `GET` | Redirect | Público | Incrementa `short_links.clicks` y responde **`302`** (nunca `301`). |
 | `/media/[...path]` | `GET` | Binario | Público | Storage externo validado contra *path traversal*. `Cache-Control: public, max-age=31536000, immutable`. |
 | `/api/contacto` | `POST` | Redirect | Público | Honeypot + timestamp firmado + `ip_hash` rate-limit → `contact_inquiries` → webhook (`<= 3000 ms`) → **`303 See Other`**. |
+| `/robots.txt` | `GET` | Texto | Público | Reglas de rastreo (bloquea `/dashboard/`, `/login`, `/logout`, `/go/tarjeta`, `/api/`) y apunta a `/sitemap.xml`. |
+| `/sitemap.xml` | `GET` | XML | Público | Sitemap dinámico con vistas públicas y `/proyectos/[slug]` publicados (`is_published = 1`). |
+| `/health` | `GET` | JSON | Público | Sonda de disponibilidad (`200` `{"status":"ok","db":"up"}` o `503` si falla MySQL; `Cache-Control: no-store`). |
 | `/login` | `GET`, `POST` | `MinimalCardLayout` | Público | Argon2id + `login_attempts` (5 fallos) + cookie HMAC-SHA256. |
 | `/logout` | `POST` | Redirect | Sesión Admin | Protegido por `src/middleware.ts` (`CSRF` + `Origin`/`Host`) → `303 /login`. |
 | `/dashboard/*` | `GET`, `POST` | `AdminLayout` | Sesión Admin | Protegido por `src/middleware.ts`, token CSRF por sesión y validación `Origin`/`Host`. |

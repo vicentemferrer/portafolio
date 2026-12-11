@@ -32,20 +32,21 @@ const errorText = errorCode
 	: null;
 
 const projectTypeOptions = [
-	'Sistema de Gestión / Inventario',
-	'Sitio Web / Catálogo',
-	'Automatización / Reportes',
-	'No estoy seguro / Asesoría',
+	'Sistema a medida / Panel interno',
+	'Sitio web / Aplicación web',
+	'Modernización o mejora de sistema existente',
+	'Automatización / Integración de procesos',
+	'Asesoría / No estoy seguro',
 ];
 
 const faqs = [
 	{
 		q: '¿Cuánto cuesta un proyecto?',
-		a: 'Depende del alcance real. Tras conversar unos minutos sobre lo que necesitas, te envío una propuesta cerrada con opciones y sin compromisos.',
+		a: 'Depende del alcance real. Tras conversar sobre lo que necesitas, te envío una propuesta clara por proyecto o por etapas, con opciones y sin compromisos.',
 	},
 	{
-		q: '¿Incluyes capacitación para mi equipo?',
-		a: 'Sí. Cada sistema se entrega con acompañamiento práctico y guías claras para que cualquier persona del equipo pueda operarlo con tranquilidad.',
+		q: '¿Incluyes inducción para mi equipo?',
+		a: 'Sí. La entrega incluye puesta en marcha e inducción práctica para que tu equipo opere el sistema con tranquilidad, con soporte continuo opcional según necesidad.',
 	},
 	{
 		q: '¿Cómo trabajamos durante el desarrollo?',
@@ -76,7 +77,7 @@ const faqs = [
 			<StatusMessages
 				statusMessage={
 					sent
-						? '¡Solicitud recibida! Guardé tu consulta y te responderé en menos de 24 horas hábiles.'
+						? '¡Solicitud recibida! Guardé tu consulta y te responderé a la brevedad.'
 						: null
 				}
 				errorMessage={errorText}
@@ -171,7 +172,7 @@ const faqs = [
 							<span>Enviar solicitud de cotización</span>
 						</button>
 						<p class="form-hint" style="margin-top: 0.625rem;">
-							Te responderé en menos de 24 horas hábiles. Sin spam ni compromisos.
+							Te responderé a la brevedad. Sin spam ni compromisos.
 						</p>
 					</div>
 				</form>

@@ -31,18 +31,18 @@ const errorCode = Astro.url.searchParams.get('error');
 ---
 
 <PublicLayout
-	title="Vicente Ferrer — Desarrollo de Software y Soluciones Digitales"
-	description="Sistemas a medida, aplicaciones web y automatizaciones fáciles de usar por cualquier persona. Código ordenado, sin complicaciones."
+	title="Vicente Ferrer — Ingeniería de Software y Desarrollo Full-Stack"
+	description="Desarrollo aplicaciones web, sistemas a medida y automatizaciones fáciles de usar. Código ordenado, mantenible y sin complicaciones innecesarias."
 	currentPath="/"
 	settings={settings}
 >
 	<section class="hero-section">
 		<div class="container">
-			<span class="eyebrow">DESARROLLO DE SOFTWARE // SOLUCIONES DIGITALES</span>
-			<h1 class="title-3d">Desarrollo de software // Soluciones digitales sólidas</h1>
+			<span class="eyebrow">INGENIERÍA DE SOFTWARE // DESARROLLO FULL-STACK</span>
+			<h1 class="title-3d">Software claro para problemas reales</h1>
 			<p class="lead">
-				Sistemas a medida, aplicaciones web y automatizaciones fáciles de usar por cualquier
-				persona. Código ordenado, sin complicaciones.
+				Desarrollo aplicaciones web, sistemas a medida y automatizaciones fáciles de usar. Código
+				ordenado, mantenible y sin complicaciones innecesarias.
 			</p>
 			<div class="actions-row hero-actions">
 				<a class="btn btn-primary" href="#proyectos">
@@ -102,51 +102,54 @@ const errorCode = Astro.url.searchParams.get('error');
 
 			<div class="services-grid">
 				<article class="service-item">
-					<div class="service-icon-box" aria-hidden="true">
-						<Settings size={22} />
+					<div class="service-item-head">
+						<div class="service-icon-box" aria-hidden="true">
+							<Settings size={22} />
+						</div>
+						<h3>Sistemas a Medida y Modernización</h3>
 					</div>
-					<div>
-						<h3>Sistemas de Gestión</h3>
-						<p>
-							Plataformas internas claras para ordenar ventas, inventarios, cobranzas y reportes sin
-							depender de planillas dispersas.
-						</p>
-					</div>
+					<p>
+						Plataformas internas para ordenar operaciones, datos y accesos, además de mejoras
+						sobre sistemas web ya en funcionamiento sin detener tu actividad.
+					</p>
 				</article>
 
 				<article class="service-item">
-					<div class="service-icon-box" aria-hidden="true">
-						<LayoutTemplate size={22} />
+					<div class="service-item-head">
+						<div class="service-icon-box" aria-hidden="true">
+							<LayoutTemplate size={22} />
+						</div>
+						<h3>Sitios Web y Aplicaciones</h3>
 					</div>
-					<div>
-						<h3>Páginas Web y Catálogos</h3>
-						<p>
-							Sitios rápidos, accesibles desde cualquier celular y pensados para que tus clientes te
-							encuentren y contacten sin trabas.
-						</p>
-					</div>
+					<p>
+						Sitios rápidos y aplicaciones web accesibles desde cualquier celular, construidos con
+						tecnologías modernas para mostrar tu trabajo o atender clientes sin trabas.
+					</p>
 				</article>
 
 				<article class="service-item">
-					<div class="service-icon-box" aria-hidden="true">
-						<RefreshCw size={22} />
+					<div class="service-item-head">
+						<div class="service-icon-box" aria-hidden="true">
+							<RefreshCw size={22} />
+						</div>
+						<h3>Automatización e Integraciones</h3>
 					</div>
-					<div>
-						<h3>Automatización de Procesos</h3>
-						<p>
-							Conexión entre herramientas existentes, carga de documentos y tareas repetitivas para
-							ahorrar tiempo operativo cada semana.
-						</p>
-					</div>
+					<p>
+						Conexión entre herramientas, APIs y procesos automatizados para reducir trabajo manual
+						repetitivo y evitar errores en planillas.
+					</p>
 				</article>
 			</div>
 
-			<div class="card" style="margin-top: 1.5rem;">
-				<h3>Trato directo y capacitación incluida</h3>
-				<p style="margin-bottom: 0;">
-					Trabajo paso a paso con avances visibles, lenguaje cotidiano y acompañamiento práctico
-					para todo tu equipo.
-				</p>
+			<div class="card callout-banner" style="margin-top: 1.5rem;">
+				<div class="callout-banner-copy">
+					<h3>Trato directo y foco en uso real</h3>
+					<p>
+						Sin intermediarios ni jerga técnica innecesaria. Avanzamos por etapas verificables hasta
+						dejar la solución operando y comprendida por tu equipo.
+					</p>
+				</div>
+				<a class="btn btn-secondary" href="/sobre-mi">Ver mi proceso de trabajo</a>
 			</div>
 		</div>
 	</section>

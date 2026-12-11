@@ -29,7 +29,7 @@
 | :--- | :--- | :--- |
 | **Stack y Runtime** | Astro SSR (`@astrojs/node` standalone, `output: 'server'`), TypeScript estricto, `pnpm`. | Añadir React, Vue, Svelte, jQuery, Tailwind o librerías JS innecesarias en el sitio público. |
 | **Frontend Público** | **0 KB de JavaScript** por defecto; HTML5 semántico estricto + CSS nativo + `<details>/<summary>` + `popover="auto"` + enlaces `<a>` para filtros + formularios `POST` con PRG (`303`). | Sustituir botones o enlaces por `<div>`/`<span>` clicables, usar SPA/hydration en vistas públicas o depender de JS para navegar/filtrar. |
-| **Diseño Visual** | Paleta oscura unificada **"Opción 1: Cian Pizarra"** (`#0B0F17`, `#151C2C`, `#F1F5F9`, `#0284C7`, `#00E5FF`) en el **100 %** de las vistas (públicas, `/go/tarjeta`, errores y `/admin/*`). | Mezclar vistas en modo claro (los mockups claros de `/proyectos/[slug]` y `/sobre-mi` son solo referencia estructural) o usar `#000000` / `#FFFFFF` puros. |
+| **Diseño Visual** | Paleta oscura unificada **"Identidad VF"** (`#081B29`, `#0E2A3F`, `#F0F6FA`, `#18C0A2`, `#FF453E`) en el **100 %** de las vistas (públicas, `/go/tarjeta`, errores, `/login` y `/dashboard/*`). | Mezclar vistas en modo claro (los mockups claros de `/proyectos/[slug]` y `/sobre-mi` son solo referencia estructural) o usar `#000000` / `#FFFFFF` puros. |
 | **Persistencia y SQL** | Consultas parametrizadas (`mysql2/promise`), capa `src/server/repositories/`, transacciones explícitas con `ROLLBACK` en operaciones compuestas y `GET_LOCK` para sync. | Concatenar/interpolar strings en SQL, ejecutar SQL directo desde componentes `.astro` o mutar `slug` sin transacción anti-bucles. |
 | **Sesiones y Rate-Limit** | Cookie firmada **HMAC-SHA256** (`HttpOnly`, `Secure` en prod, `SameSite=Lax`) con huella parcial de `password_hash` (o tabla `admin_sessions`), CSRF por sesión y `login_attempts` en MySQL. | Almacenar sesiones o contadores de fuerza bruta en memoria de Node (se pierden al reiniciar procesos en Passenger/cPanel). |
 | **Media y Storage** | Storage persistente externo (`storage/media/projects/`, `storage/documents/`), validación por *magic bytes*, conversión WebP (`sharp`, `<= 5 MB`) y control anti *path traversal* en `/media/[...path]`. | Servir archivos sin validar ruta canónica, confiar solo en extensión/MIME HTTP o versionar archivos binarios subidos en Git. |
@@ -42,12 +42,12 @@
 
 *(Detalle completo de tokens y patrones en [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md).)*
 
-1. **Paleta Oscura Única ("Opción 1: Cian Pizarra"):**
-	- Todas las vistas consumen exclusivamente los tokens de `src/styles/tokens.css` (`#0B0F17`, `#151C2C`, `#1C2538`, `#243047`, `#334155`, `#F1F5F9`, `#94A3B8`, `#64748B`, `#0284C7`, `#00E5FF`, `#10B981`, `#F59E0B`, `#EF4444`).
+1. **Paleta Oscura Única ("Identidad VF"):**
+	- Todas las vistas consumen exclusivamente los tokens de `src/styles/tokens.css` (`#081B29`, `#0E2A3F`, `#143752`, `#1D4666`, `#2B5B80`, `#F0F6FA`, `#A9C2D4`, `#7898B0`, `#0F766E`, `#18C0A2`, `#24D6B5`, `#FF453E`, `#10B981`, `#F59E0B`, `#EF4444`).
 2. **Uso Estricto de `.title-3d`:**
 	- Sombra sólida sin desenfoque (`3px 3px 0px var(--accent-3d-shadow)` en desktop, `2px 2px 0px` en `<= 48rem`) aplicada **únicamente** a titulares `<h1>` principales (máximo 6–8 palabras en 2 líneas). Prohibida en párrafos, subtítulos, tarjetas o menús.
 3. **Accesibilidad Prioritaria para Usuarios Mayores (WCAG AA/AAA):**
-	- Botón de menú móvil con texto explícito `Menú ☰` tanto en el sitio público como en `/admin/*`.
+	- Botón de menú móvil con texto explícito `Menú ☰` tanto en el sitio público como en `/dashboard/*`.
 	- Áreas táctiles mínimas `44px × 44px` (`>= 48px` en tarjetas checkbox de `/cotizar`; `>= 52px` en `/go/tarjeta`).
 	- Cuerpo de texto `>= 16px` (`17–18px` ideal), `line-height: 1.6`, `max-width: 65ch`, `<label>` siempre visible, `.skip-link`, `:focus-visible` cian de `2px` y respeto a `prefers-reduced-motion`.
 	- **Cero CAPTCHAs visuales** en formularios públicos.
@@ -56,10 +56,10 @@
 	- **Lightbox de capturas (`/proyectos/[slug]`):** `popover="auto"` con botón `Cerrar (Esc) ×` y `::backdrop`.
 	- **FAQ y Ficha Técnica móvil:** `<details>` y `<summary>`.
 	- **Filtros `/proyectos`:** Enlaces `<a>` con `aria-current="page"` y franja obligatoria `<p role="status">` con botón `Quitar filtro y ver todos`.
-	- **Excepción JS en `/admin/*`:** Solo mejora progresiva mínima si no existe equivalente limpio en HTML/CSS.
+	- **Excepción JS en `/dashboard/*`:** Solo mejora progresiva mínima si no existe equivalente limpio en HTML/CSS.
 5. **Layouts y Responsividad:**
 	- 3 layouts base (`PublicLayout`, `MinimalCardLayout`, `AdminLayout`).
-	- Todas las tablas de `/admin/*` deben transformarse en **tarjetas apiladas** en móvil (`< 48rem`).
+	- Todas las tablas de `/dashboard/*` deben transformarse en **tarjetas apiladas** en móvil (`< 48rem`).
 
 ---
 
@@ -101,8 +101,8 @@
 *(Arquitectura y vectores de prueba en [docs/SECURITY_AND_SYNC.md](./docs/SECURITY_AND_SYNC.md).)*
 
 - **Cabeceras HTTP (`src/middleware.ts`):** `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` restrictiva y `CSP` estricta sin `script-src 'unsafe-inline'` en el sitio público.
-- **Auth Admin (`src/server/auth.ts`):** Alta solo vía CLI (`database/seeds/create-admin.mjs`), **Argon2id**, cookie firmada HMAC-SHA256 con huella parcial de `password_hash`, y bloqueo persistente en `login_attempts` tras 5 fallos (sin enumeración de usuarios).
-- **CSRF:** Token ligado a sesión en todo `POST` de `/admin/*` + validación `Origin`/`Host`.
+- **Auth Admin (`src/server/auth.ts`):** Alta solo vía CLI (`database/seeds/create-admin.mjs`), **Argon2id**, cookie firmada HMAC-SHA256 con huella parcial de `password_hash` (o tabla `admin_sessions`), y bloqueo persistente en `login_attempts` tras 5 fallos (sin enumeración de usuarios).
+- **CSRF:** Token ligado a sesión en todo `POST` de `/dashboard/*` y `/logout` + validación dinámica `Origin` / `Host` / `x-forwarded-proto` / `Sec-Fetch-Site`.
 - **Anti-Spam (`POST /api/contacto`):** Honeypot `.sr-only` (`website_url`), timestamp firmado (`2–3 s`) y rate-limit persistente por `ip_hash`.
 - **Sanitización y Media:** Lista blanca estricta para `content_md`; validación por *magic bytes* para imágenes (`<= 5 MB` → WebP sin EXIF vía `sharp`) y CV PDF (`%PDF-`).
 
@@ -134,7 +134,7 @@ flowchart TD
 - **PUNTO DE INTERACCIÓN:** Consultar al usuario únicamente ante ambigüedades de negocio o disyuntivas arquitectónicas; si la especificación es unívoca, avanzar directo a Fase 3.
 
 ### Fase 3: Diseño de Planes de Acción Granulares y Testeables
-1. Dividir el trabajo por capa/dominio (SQL, Repositorios, Seguridad, Estilos/Layouts, Rutas Públicas, `/go/*`, `/admin/*`, GitHub Sync).
+1. Dividir el trabajo por capa/dominio (SQL, Repositorios, Seguridad, Estilos/Layouts, Rutas Públicas, `/go/*`, `/dashboard/*`, GitHub Sync).
 2. Estructurar tareas complejas bajo el esquema XML estandarizado:
 	```xml
 	<task ticket="[ID_TICKET]" card="[ID_CARD]">
@@ -194,7 +194,7 @@ pnpm build
 **Criterios de Aprobación:**
 - `pnpm astro check` y `pnpm build` en verde (0 errores).
 - Suite de pruebas y vectores adversariales en verde.
-- Sitio público funcional con **0 KB de JS** y paleta oscura **Cian Pizarra**.
+- Sitio público funcional con **0 KB de JS** y paleta oscura **Identidad VF**.
 - Indentación con Tabs (`\t`) y documentación actualizada.
 
 ---
@@ -205,7 +205,7 @@ Modificar estos archivos exige revisión estricta y pruebas adversariales comple
 
 - `astro.config.mjs` (configuración SSR `@astrojs/node` y `output: 'server'`)
 - `database/schema.sql` (14 tablas, FKs, índices y restricciones `UNIQUE`)
-- `src/middleware.ts` (guardia `/admin/*`, sesión y cabeceras OWASP)
+- `src/middleware.ts` (guardia `/dashboard/*`, `/logout`, sesión y cabeceras OWASP)
 - `src/server/db.ts` (pool MySQL2, transacciones `ROLLBACK` y `GET_LOCK`)
 - `src/server/auth.ts` (Argon2id, cookie HMAC-SHA256, CSRF y `login_attempts`)
 - `src/server/security.ts` (sanitizador Markdown, honeypot, timestamp firmado e `ip_hash`)

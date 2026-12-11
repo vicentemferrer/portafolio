@@ -23,11 +23,11 @@ const pool = mysql.createPool({
 // Bootstrap mínimo limpio (solo configuración base, enlaces estructurales y catálogo de tecnologías).
 const SITE_SETTINGS = [
 	['contact_name', 'Vicente Ferrer'],
-	['contact_title', 'Desarrollador de Software Full-Stack'],
+	['contact_title', 'Ingeniero en Desarrollo de Software · Full-Stack'],
 	['contact_phone', '+56 9 0000 0000'],
 	['contact_whatsapp', '56900000000'],
 	['contact_email', 'hola@vicenteferrer.example'],
-	['contact_location', 'Chile · Trabajo remoto y presencial'],
+	['contact_location', 'Ancud, Chile · Remoto y presencial'],
 	['cv_download_name', 'CV-Vicente-Ferrer.pdf'],
 ];
 
@@ -42,7 +42,7 @@ const SHORT_LINKS = [
 	{
 		slug: 'linkedin',
 		kind: 'redirect',
-		targetUrl: 'https://www.linkedin.com/in/vicente-ferrer-demo',
+		targetUrl: 'https://www.linkedin.com/in/vicentemferrer/',
 		filePath: null,
 		label: 'Perfil profesional',
 	},
@@ -77,19 +77,19 @@ const SHORT_LINKS = [
 ];
 
 const TECHNOLOGIES = [
+	{ name: 'TypeScript', slug: 'typescript', kind: 'language', iconKey: 'typescript', colorHex: '#3178C6' },
+	{ name: 'JavaScript', slug: 'javascript', kind: 'language', iconKey: 'javascript', colorHex: '#F7DF1E' },
 	{ name: 'PHP', slug: 'php', kind: 'language', iconKey: 'php', colorHex: '#777BB4' },
-	{
-		name: 'TypeScript',
-		slug: 'typescript',
-		kind: 'language',
-		iconKey: 'typescript',
-		colorHex: '#3178C6',
-	},
+	{ name: 'C#', slug: 'csharp', kind: 'language', iconKey: 'csharp', colorHex: '#512BD4' },
 	{ name: 'Python', slug: 'python', kind: 'language', iconKey: 'python', colorHex: '#3776AB' },
-	{ name: 'SQL', slug: 'sql', kind: 'database', iconKey: 'database', colorHex: '#E38C00' },
 	{ name: 'Astro', slug: 'astro', kind: 'framework', iconKey: 'astro', colorHex: '#FF5D01' },
+	{ name: 'React', slug: 'react', kind: 'framework', iconKey: 'react', colorHex: '#61DAFB' },
+	{ name: 'Next.js', slug: 'nextjs', kind: 'framework', iconKey: 'nextjs', colorHex: '#F1F5F9' },
 	{ name: 'Node.js', slug: 'nodejs', kind: 'platform', iconKey: 'nodejs', colorHex: '#339933' },
+	{ name: 'SQL', slug: 'sql', kind: 'database', iconKey: 'database', colorHex: '#E38C00' },
 	{ name: 'MySQL', slug: 'mysql', kind: 'database', iconKey: 'mysql', colorHex: '#4479A1' },
+	{ name: 'PostgreSQL', slug: 'postgresql', kind: 'database', iconKey: 'postgresql', colorHex: '#4169E1' },
+	{ name: 'MongoDB', slug: 'mongodb', kind: 'database', iconKey: 'mongodb', colorHex: '#47A248' },
 ];
 
 async function runSeed() {

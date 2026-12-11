@@ -7,7 +7,7 @@
 ## Índice
 
 - [1. Principios de Diseño y Audiencia Dual](#1-principios-de-diseño-y-audiencia-dual)
-- [2. Paleta Oficial: "Opción 1: Cian Pizarra"](#2-paleta-oficial-opción-1-cian-pizarra)
+- [2. Paleta Oficial: "Identidad VF"](#2-paleta-oficial-identidad-vf)
 - [3. Tokens CSS (`src/styles/tokens.css`)](#3-tokens-css-srcstylestokenscss)
 - [4. Reglas del Efecto 3D Plano (`.title-3d`)](#4-reglas-del-efecto-3d-plano-title-3d)
 - [5. Accesibilidad Prioritaria (WCAG AA/AAA)](#5-accesibilidad-prioritaria-wcag-aaaaa)
@@ -26,31 +26,36 @@ La interfaz atiende simultáneamente a **clientes freelance locales** (frecuente
 - **Indentación estricta:** Todos los archivos `.astro`, `.html`, `.css`, `.ts` y `.sql` usan **Tabs (`\t`)**.
 
 > [!IMPORTANT]
-> **Regla de Consistencia Oscura (Override v2.1):** El **100 %** de las vistas (`/`, `/proyectos`, `/proyectos/[slug]`, `/sobre-mi`, `/cotizar`, `/go/tarjeta`, `/404`, `/500` y `/admin/*`) se renderizan exclusivamente con la paleta oscura **Opción 1: Cian Pizarra**. Los mockups en fondo blanco de `/proyectos/[slug]` y `/sobre-mi` son únicamente referencia de estructura y jerarquía visual.
+> **Regla de Consistencia Oscura (Override v2.1):** El **100 %** de las vistas (`/`, `/proyectos`, `/proyectos/[slug]`, `/sobre-mi`, `/cotizar`, `/go/tarjeta`, `/404`, `/500`, `/login` y `/dashboard/*`) se renderizan exclusivamente con la paleta oscura **Identidad VF**. Los mockups en fondo blanco de `/proyectos/[slug]` y `/sobre-mi` son únicamente referencia de estructura y jerarquía visual.
 
 ---
 
-## 2. Paleta Oficial: "Opción 1: Cian Pizarra"
+## 2. Paleta Oficial: "Identidad VF"
 
-Calibrada para evitar `#000000` y `#FFFFFF` puros (previniendo fatiga visual / *halation*):
+Calibrada desde el isotipo bicolor de marca (`#18C0A2` + `#FF453E` sobre azul petróleo profundo `#0E2A3F`), evitando `#000000` y `#FFFFFF` puros (previniendo fatiga visual / *halation*):
 
 | Grupo | Token CSS | Valor | Uso Principal |
 | :--- | :--- | :--- | :--- |
-| **Superficies** | `--bg-base` | `#0B0F17` | Fondo general del documento |
-| | `--bg-surface` | `#151C2C` | Tarjetas, cajas laterales, formularios y header |
-| | `--bg-surface-elevated` | `#1C2538` | Hover de tarjetas, elementos destacados y modales |
-| | `--border-subtle` | `#243047` | Divisores suaves y bordes de tarjeta |
-| | `--border-strong` | `#334155` | Inputs, bordes activos y separadores de tabla |
-| **Tipografía** | `--text-primary` | `#F1F5F9` | Titulares y cuerpo de lectura principal |
-| | `--text-secondary` | `#94A3B8` | Subtítulos, descripciones y metadatos |
-| | `--text-muted` | `#64748B` | Notas auxiliares y timestamps |
-| **Identidad Cian** | `--accent-3d-shadow` | `#0284C7` | Sombra sólida 3D exclusiva de `.title-3d` |
-| | `--accent-neon` | `#00E5FF` | CTA primario, bordes activos y anillo `:focus-visible` |
-| | `--accent-neon-soft` | `rgba(0, 229, 255, 0.12)` | Fondos suaves de badges y filtros activos |
-| | `--text-on-accent` | `#0B0F17` | Texto sobre botones cian (contraste > 11:1) |
+| **Superficies** | `--bg-base` | `#081B29` | Fondo general del documento |
+| | `--bg-surface` | `#0E2A3F` | Tarjetas, cajas laterales, formularios y header |
+| | `--bg-surface-elevated` | `#143752` | Hover de tarjetas, elementos destacados y modales |
+| | `--border-subtle` | `#1D4666` | Divisores suaves y bordes de tarjeta |
+| | `--border-strong` | `#2B5B80` | Inputs, bordes activos y separadores de tabla |
+| **Tipografía** | `--text-primary` | `#F0F6FA` | Titulares y cuerpo de lectura principal |
+| | `--text-secondary` | `#A9C2D4` | Subtítulos, descripciones y metadatos |
+| | `--text-muted` | `#7898B0` | Notas auxiliares y timestamps |
+| **Identidad VF** | `--accent-3d-shadow` | `#0F766E` | Sombra sólida 3D exclusiva de `.title-3d` |
+| | `--accent-neon` | `#18C0A2` | CTA primario, bordes activos y anillo `:focus-visible` |
+| | `--accent-neon-hover` | `#24D6B5` | Hover de botón primario |
+| | `--accent-neon-soft` | `rgba(24, 192, 162, 0.13)` | Fondos suaves de badges y filtros activos |
+| | `--accent-coral` | `#FF453E` | Acento secundario del isotipo y botón CTA del header |
+| | `--accent-coral-soft` | `rgba(255, 69, 62, 0.14)` | Fondo suave del CTA `[ Cotizar proyecto ]` |
+| | `--text-on-accent` | `#081B29` | Texto sobre botones de acento (contraste > 7.5:1) |
 | **Estados** | `--status-success` | `#10B981` | Confirmaciones, estados publicados y sync OK |
 | | `--status-warning` | `#F59E0B` | Alertas, vista previa borrador y sync parcial |
 | | `--status-danger` | `#EF4444` | Errores de validación, borrados y sync fallido |
+| | `--status-danger-hover` | `#B91C1C` | Hover accesible AA en `.btn-danger` |
+| | `--status-danger-text` | `#FCA5A5` | Texto en `.btn-danger-ghost` (ej. `Cerrar sesión`) |
 
 ---
 
@@ -58,28 +63,33 @@ Calibrada para evitar `#000000` y `#FFFFFF` puros (previniendo fatiga visual / *
 
 ```css
 :root {
-	/* Superficies */
-	--bg-base: #0B0F17;
-	--bg-surface: #151C2C;
-	--bg-surface-elevated: #1C2538;
-	--border-subtle: #243047;
-	--border-strong: #334155;
+	/* Superficies — Identidad VF (Azul Petróleo + Menta + Coral) */
+	--bg-base: #081B29;
+	--bg-surface: #0E2A3F;
+	--bg-surface-elevated: #143752;
+	--border-subtle: #1D4666;
+	--border-strong: #2B5B80;
 
 	/* Tipografía */
-	--text-primary: #F1F5F9;
-	--text-secondary: #94A3B8;
-	--text-muted: #64748B;
+	--text-primary: #F0F6FA;
+	--text-secondary: #A9C2D4;
+	--text-muted: #7898B0;
 
-	/* Identidad Cian y Efecto 3D Plano */
-	--accent-3d-shadow: #0284C7;
-	--accent-neon: #00E5FF;
-	--accent-neon-soft: rgba(0, 229, 255, 0.12);
-	--text-on-accent: #0B0F17;
+	/* Identidad de Marca VF y Efecto 3D Plano */
+	--accent-3d-shadow: #0F766E;
+	--accent-neon: #18C0A2;
+	--accent-neon-hover: #24D6B5;
+	--accent-neon-soft: rgba(24, 192, 162, 0.13);
+	--accent-coral: #FF453E;
+	--accent-coral-soft: rgba(255, 69, 62, 0.14);
+	--text-on-accent: #081B29;
 
 	/* Estados semánticos */
 	--status-success: #10B981;
 	--status-warning: #F59E0B;
 	--status-danger: #EF4444;
+	--status-danger-hover: #B91C1C;
+	--status-danger-text: #FCA5A5;
 
 	/* Layout y Espaciado */
 	--container-max: 72rem;
@@ -126,7 +136,7 @@ Calibrada para evitar `#000000` y `#FFFFFF` puros (previniendo fatiga visual / *
 
 | Regla | Especificación Obligatoria |
 | :--- | :--- |
-| **Sin íconos huérfanos** | El botón móvil en sitio público **y** en `/admin/*` siempre muestra texto explícito: `Menú ☰`. |
+| **Sin íconos huérfanos** | El botón móvil en sitio público **y** en `/dashboard/*` siempre muestra texto explícito: `Menú ☰`. |
 | **Áreas táctiles mínimas** | `>= 44px × 44px` en todos los controles; `>= 48px` en tarjetas checkbox de `/cotizar`; `>= 52px` en botones de `/go/tarjeta`. |
 | **Tipografía legible** | Base `>= 16px` (`17–18px` en lectura), `line-height: 1.6`, ancho máximo de párrafo `65ch`. |
 | **Formularios claros** | `<label>` siempre visible (nunca depender solo del `placeholder`). Cero CAPTCHAs visuales. |
@@ -140,33 +150,33 @@ Calibrada para evitar `#000000` y `#FFFFFF` puros (previniendo fatiga visual / *
 
 | Interacción | Mecanismo Nativo Obligatorio | Nota Técnica (v2.1) |
 | :--- | :--- | :--- |
-| **Menú móvil (público y `/admin`)** | `<details>` + `<summary>` estilizado como drawer/panel | Garantiza compatibilidad en teléfonos antiguos (iOS 15/16). **No** usar `popover="auto"` para navegación. |
+| **Menú móvil (público y `/dashboard`)** | `<details>` + `<summary>` estilizado como drawer/panel | Garantiza compatibilidad en teléfonos antiguos (iOS 15/16). **No** usar `popover="auto"` para navegación. |
 | **Lightbox de capturas (`/proyectos/[slug]`)** | `popover="auto"` + `popovertarget` + `::backdrop` | Botón explícito `Cerrar (Esc) ×`; degradación elegante porque la imagen ya existe en el DOM. |
 | **FAQ y Ficha Técnica móvil** | `<details>` + `<summary>` | Colapsable sin scripts. |
 | **Filtros de `/proyectos`** | Enlaces `<a href="/proyectos?...">` con `aria-current="page"` | Franja `<p role="status">` + botón `Quitar filtro y ver todos` obligatorios cuando hay filtro activo. |
 | **Envío de formularios** | `<form method="POST">` + patrón **PRG (`303 See Other`)** | Evita envíos duplicados al recargar; validación HTML nativa + servidor. |
-| **Excepción en `/admin/*`** | Mejora progresiva mínima opcional | Permitida solo si no existe equivalente limpio en HTML/CSS (ej. indicador durante sync o preview local de archivo). |
+| **Excepción en `/dashboard/*`** | Mejora progresiva mínima opcional | Permitida solo si no existe equivalente limpio en HTML/CSS (ej. indicador durante sync o preview local de archivo). |
 
 ---
 
 ## 7. Layouts Base y Responsividad
 
-1. **`PublicLayout.astro`:** `.skip-link`, `<header>` sticky (`backdrop-filter: blur(8px)`), menú móvil `<details>`, `<main id="contenido-principal">`, `<footer>` alimentado por `site_settings` y meta tags Open Graph dinámicos.
-2. **`MinimalCardLayout.astro`:** Contenedor centrado (`max-width: 30rem`) sin header ni footer extenso. Exclusivo para `/go/tarjeta` y `/admin/login`.
-3. **`AdminLayout.astro`:** Navegación fija de 6 secciones, badge numérico de consultas nuevas (`status = 'new'`), botón móvil `Menú ☰` (`<details>`), alertas flash (`role="status"` / `role="alert"`), enlace de retorno al sitio y formulario `POST /admin/logout`.
+1. **`PublicLayout.astro`:** `.skip-link`, `<header>` sticky (`backdrop-filter: blur(8px)`), menú móvil `<details>`, `<main id="contenido-principal">`, `<footer>` alimentado por `site_settings` y meta tags Open Graph (`/og-default.png`) + Twitter Card dinámicos.
+2. **`MinimalCardLayout.astro`:** Contenedor centrado (`max-width: 30rem`) sin header ni footer extenso. Exclusivo para `/go/tarjeta` y `/login`.
+3. **`AdminLayout.astro`:** Navegación fija de 6 secciones, badge numérico de consultas nuevas (`status = 'new'`), botón móvil `Menú ☰` (`<details>`), alertas flotantes (`.toast-pill`), enlace de retorno al sitio y formulario `POST /logout`.
 
 > [!NOTE]
-> **Tablas responsivas en `/admin/*`:** Todas las tablas (`/admin/github`, `/admin/proyectos`, `/admin/consultas`) deben tener scroll horizontal controlado en tablet y **transformarse en tarjetas apiladas** en móvil (`< 48rem`).
+> **Tablas responsivas en `/dashboard/*`:** Todas las tablas (`/dashboard/github`, `/dashboard/projects`, `/dashboard/inquiries`, `/dashboard/technologies`) tienen scroll horizontal controlado en tablet y se **transforman en tarjetas apiladas** en móvil (`< 48rem`).
 
 ---
 
 ## 8. Checklist de Validación Frontend
 
-- [ ] **0 KB JS** verificado en el sitio público (navegación móvil, lightbox, FAQ, filtros y formularios operativos con JS desactivado).
-- [ ] **Paleta oscura Cian Pizarra** uniforme en todas las vistas (públicas, errores, `/go/tarjeta` y `/admin/*`).
-- [ ] **Accesibilidad:** texto `>= 16px`, áreas táctiles `>= 44×44px`, sin `.title-3d` fuera de `<h1>`, `:focus-visible` evidente.
-- [ ] **Sin enlaces rotos en `/sobre-mi`:** lenguajes con `published_projects_count = 0` se renderizan como bloque estático `<div>`.
-- [ ] **Filtro transparente en `/proyectos`:** franja `role="status"` y retorno claro a `/proyectos`.
-- [ ] **Privacidad de repositorios:** si `show_repo_link = FALSE`, `repo_url` no existe en el HTML renderizado.
-- [ ] **Markdown sanitizado:** ningún script o atributo `on*` de `content_md` se renderiza ni ejecuta.
-- [ ] **Indentación con Tabs (`\t`)** en plantillas, hojas de estilo y scripts.
+- [x] **0 KB JS** verificado en el sitio público (navegación móvil, lightbox, FAQ, filtros y formularios operativos con JS desactivado; `dist/client` sin archivos `.js`).
+- [x] **Paleta oscura Identidad VF** uniforme en todas las vistas (públicas, errores, `/go/tarjeta`, `/login` y `/dashboard/*`).
+- [x] **Accesibilidad:** texto `>= 16px`, áreas táctiles `>= 44×44px`, sin `.title-3d` fuera de `<h1>`, `:focus-visible` evidente.
+- [x] **Sin enlaces rotos en `/sobre-mi`:** lenguajes con `published_projects_count = 0` se renderizan como bloque estático `<div>`.
+- [x] **Filtro transparente en `/proyectos`:** franja `role="status"` y retorno claro a `/proyectos`.
+- [x] **Privacidad de repositorios:** si `show_repo_link = FALSE`, `repo_url` no existe en el HTML renderizado.
+- [x] **Markdown sanitizado:** ningún script o atributo `on*` de `content_md` se renderiza ni ejecuta.
+- [x] **Indentación con Tabs (`\t`)** en plantillas, hojas de estilo y scripts.

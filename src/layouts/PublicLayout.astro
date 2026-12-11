@@ -1,5 +1,6 @@
 ---
-import { CodeXml, FileText, IdCard, Mail } from '@lucide/astro';
+import { FileText, IdCard, Mail } from '@lucide/astro';
+import BrandLogo from '../components/ui/BrandLogo.astro';
 import SocialIcon from '../components/ui/SocialIcon.astro';
 import '../styles/tokens.css';
 import '../styles/base.css';
@@ -19,8 +20,8 @@ interface Props {
 
 const {
 	title,
-	description = 'Portafolio profesional de Vicente Ferrer: desarrollo web, software a medida y sistemas claros y confiables.',
-	ogImage,
+	description = 'Portafolio de Vicente Ferrer, Ingeniero en Desarrollo de Software: desarrollo web full-stack, sistemas a medida, modernización de plataformas y automatización.',
+	ogImage = '/og-default.png',
 	canonicalPath,
 	noindex = false,
 	currentPath = Astro.url.pathname,
@@ -63,6 +64,10 @@ const navItems = [
 		<meta property="og:url" content={canonicalUrl} />
 		<meta property="og:locale" content="es_CL" />
 		{resolvedOgImage && <meta property="og:image" content={resolvedOgImage} />}
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content={title} />
+		<meta name="twitter:description" content={description} />
+		{resolvedOgImage && <meta name="twitter:image" content={resolvedOgImage} />}
 	</head>
 	<body>
 		<a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
@@ -70,7 +75,7 @@ const navItems = [
 		<header class="site-header">
 			<div class="container site-header-inner">
 				<a class="brand-link" href="/">
-					<CodeXml class="brand-icon" size={20} aria-hidden="true" />
+					<BrandLogo class="brand-icon" size={24} />
 					<span>VICENTE FERRER <span class="brand-accent">// SOFTWARE</span></span>
 				</a>
 
@@ -126,7 +131,7 @@ const navItems = [
 				<div class="site-footer-grid">
 					<address class="footer-address">
 						<p class="brand-link footer-brand">
-							<CodeXml class="brand-icon" size={17} aria-hidden="true" />
+							<BrandLogo class="brand-icon" size={20} />
 							<span>{settings.contactName}</span>
 						</p>
 						<p class="footer-meta">{settings.contactTitle} · {settings.contactLocation}</p>

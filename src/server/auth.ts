@@ -256,12 +256,21 @@ export function buildClearSessionCookieHeader(isSecure: boolean): string {
 	return parts.join('; ');
 }
 
-// Verifica Origin o Referer contra el origen actual del servidor para mitigar CSRF cross-origin.
+// Verifica Origin, Referer y Sec-Fetch-Site contra el origen actual del servidor para mitigar CSRF cross-origin.
 export function verifySameOrigin(request: Request, url: URL): boolean {
+	const secFetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase();
+	if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+		return false;
+	}
+
 	const allowedOrigins = new Set<string>([url.origin]);
 	const hostHeader = request.headers.get('host')?.trim();
+	const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
 	if (hostHeader) {
 		allowedOrigins.add(`${url.protocol}//${hostHeader}`);
+		if (forwardedProto === 'https' || forwardedProto === 'http') {
+			allowedOrigins.add(`${forwardedProto}://${hostHeader}`);
+		}
 	}
 	const configuredSiteUrl = getServerEnv('SITE_URL')?.trim();
 	if (configuredSiteUrl) {

@@ -69,6 +69,13 @@ export async function handleAdminProtection(
 	locals.newInquiriesCount = 0;
 
 	const pathname = url.pathname;
+	if (pathname === '/api/contacto') {
+		if (request.method === 'POST' && !verifySameOrigin(request, url)) {
+			return forbiddenResponse('Origen de petición no permitido.');
+		}
+		return null;
+	}
+
 	if (pathname === '/login') {
 		if (request.method === 'POST' && !verifySameOrigin(request, url)) {
 			return forbiddenResponse('Origen de petición no permitido.');

@@ -26,8 +26,8 @@ Portafolio profesional y plataforma de cotizaciones de **Vicente Ferrer (`vicent
 | :--- | :--- |
 | **SSR Puro** | Renderizado en servidor con Astro + `@astrojs/node` (`output: 'server'`) consultando MySQL directamente. |
 | **Zero-JS Público** | **0 KB de JavaScript** en el sitio público; interactividad nativa con `<details>/<summary>`, `popover="auto"` (solo Lightbox), enlaces `<a>` y formularios `POST` con PRG (`303`). |
-| **Identidad Oscura Única** | Paleta **"Opción 1: Cian Pizarra"** (`#0B0F17`, `#151C2C`, `#F1F5F9`, `#0284C7`, `#00E5FF`) aplicada al **100 %** de las vistas. |
-| **100 % On-Site sin SMTP** | Consultas guardadas en MySQL, gestionadas desde `/admin/consultas` y con alerta privada opcional vía webhook no bloqueante (`<= 3000 ms`). |
+| **Identidad Oscura Única** | Paleta **"Identidad VF"** (`#081B29`, `#0E2A3F`, `#F0F6FA`, `#18C0A2`, `#FF453E`) aplicada al **100 %** de las vistas. |
+| **100 % On-Site sin SMTP** | Consultas guardadas en MySQL, gestionadas desde `/dashboard/inquiries` y con alerta privada opcional vía webhook no bloqueante (`<= 3000 ms`). |
 | **GitHub Sync Bajo Demanda** | Sin webhooks entrantes ni dependencia de la API de GitHub en visitas públicas; sincronización manual incremental protegida por MySQL `GET_LOCK`. |
 | **Storage Desacoplado** | Imágenes WebP y PDF del CV almacenados fuera del código desplegable (`storage/`) y servidos con validación anti *path traversal*. |
 
@@ -37,7 +37,7 @@ Portafolio profesional y plataforma de cotizaciones de **Vicente Ferrer (`vicent
 
 | Capa | Tecnología | Versión / Detalle |
 | :--- | :--- | :--- |
-| **Framework SSR** | Astro | `7.4.14` (`output: 'server'` a activar en Fase 1) |
+| **Framework SSR** | Astro | `7.4.14` (`output: 'server'`) |
 | **Runtime Adapter** | `@astrojs/node` | `^11.1.15` (`mode: 'standalone'`) |
 | **Entorno** | Node.js + `pnpm` | `node >= 22.23.4` |
 | **Tipado** | TypeScript | `astro/tsconfigs/strict` |
@@ -52,15 +52,15 @@ Portafolio profesional y plataforma de cotizaciones de **Vicente Ferrer (`vicent
 
 ```mermaid
 flowchart LR
-	Visitor["Visitante\n(Desktop / Móvil Zero-JS)"] --> MW["src/middleware.ts\nCabeceras OWASP +\nGuardia /admin/*"]
+	Visitor["Visitante\n(Desktop / Móvil Zero-JS)"] --> MW["src/middleware.ts\nCabeceras OWASP +\nGuardia /dashboard/*"]
 	Admin["Administrador"] --> MW
 
 	MW --> Public["Vistas Públicas SSR\n/ · /proyectos · /sobre-mi · /cotizar"]
-	MW --> GoMedia["Endpoints Especiales\n/go/* · /media/[...path]"]
+	MW --> GoMedia["Endpoints Especiales\n/go/* · /media/[...path]\n/robots.txt · /sitemap.xml · /health"]
 	MW --> Contact["POST /api/contacto\nHoneypot + Timestamp + ip_hash -> PRG 303"]
 	MW --> Auth["Auth Persistente & CSRF\nHMAC-SHA256 + login_attempts"]
 
-	Auth --> AdminUI["Panel /admin/*\nProyectos · Consultas · Config · GitHub"]
+	Auth --> AdminUI["Panel /dashboard/*\nProyectos · Consultas · Config · GitHub"]
 	AdminUI --> MediaSvc["src/server/media.ts\nMagic Bytes + Sharp WebP / PDF"]
 	AdminUI --> SyncSvc["Hito 2: GitHub Sync\n@octokit/app + GET_LOCK"]
 
@@ -85,7 +85,7 @@ flowchart LR
 portfolio/
 ├── docs/                               # Especificaciones técnicas modulares (v2.1)
 │   ├── README.md                       # Índice de documentación
-│   ├── DESIGN_SYSTEM.md                # Paleta Cian Pizarra, tokens, WCAG AA/AAA y Zero-JS
+│   ├── DESIGN_SYSTEM.md                # Paleta Identidad VF, tokens, WCAG AA/AAA y Zero-JS
 │   ├── DATABASE.md                     # ERD de 14 tablas, diccionario y parches SQL v2.1
 │   ├── ROUTES_AND_API.md               # Árbol de rutas, matriz HTTP y reglas por vista
 │   ├── SECURITY_AND_SYNC.md            # OWASP, auth, media seguro y GitHub App Sync
@@ -99,10 +99,10 @@ portfolio/
 ├── src/
 │   ├── styles/                         # tokens.css · base.css · components.css · admin.css
 │   ├── layouts/                        # PublicLayout · MinimalCardLayout · AdminLayout
-│   ├── components/                     # public/ · admin/
+│   ├── components/                     # public/ · admin/ · ui/
 │   ├── server/                         # db.ts · auth.ts · security.ts · media.ts · repositories/ · github/
-│   ├── middleware.ts                   # Cabeceras OWASP y guardia /admin/*
-│   └── pages/                          # Rutas SSR públicas, /go/*, /media/*, /api/contacto, /admin/*
+│   ├── middleware.ts                   # Cabeceras OWASP y guardia /dashboard/* · /logout
+│   └── pages/                          # Rutas SSR públicas, /go/*, /media/*, /api/contacto, /login, /logout, /dashboard/*
 ├── AGENTS.md                           # Protocolo operativo y reglas innegociables
 ├── ARCHITECTURE.md                     # Este documento
 ├── CHANGELOG.md                        # Historial de versiones
@@ -115,9 +115,9 @@ portfolio/
 
 | Pilar | Resumen Clave | Especificación Completa |
 | :--- | :--- | :--- |
-| **Diseño y Frontend** | Paleta oscura **Opción 1: Cian Pizarra**, `.title-3d` solo en `<h1>`, menú móvil `<details>` (`Menú ☰`), Lightbox `popover="auto"`, WCAG AA/AAA (`>= 44×44px`, `>= 16px`, sin CAPTCHA). | [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md) |
+| **Diseño y Frontend** | Paleta oscura **Identidad VF**, `.title-3d` solo en `<h1>`, menú móvil `<details>` (`Menú ☰`), Lightbox `popover="auto"`, WCAG AA/AAA (`>= 44×44px`, `>= 16px`, sin CAPTCHA). | [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md) |
 | **Base de Datos** | 14 tablas normalizadas (`login_attempts` incluida), transacción anti-bucles para cambio de `slug` con `ROLLBACK` y CTE normalizada con `NULLIF` para `/sobre-mi`. | [docs/DATABASE.md](./docs/DATABASE.md) |
-| **Rutas y Endpoints** | Sitio público, `/go/*` (`302`, `inline`/`attachment`, vCard `.vcf`, tarjeta QR), `/media/[...path]` inmutable, `POST /api/contacto` (`303`) y 6 módulos `/admin/*`. | [docs/ROUTES_AND_API.md](./docs/ROUTES_AND_API.md) |
+| **Rutas y Endpoints** | Sitio público, `/go/*` (`302`, `inline`/`attachment`, vCard `.vcf`, tarjeta QR), `/media/[...path]` inmutable, `/robots.txt`, `/sitemap.xml`, `/health`, `POST /api/contacto` (`303`), `/login`, `/logout` y panel `/dashboard/*`. | [docs/ROUTES_AND_API.md](./docs/ROUTES_AND_API.md) |
 | **Seguridad y Sync** | Cabeceras OWASP, cookie HMAC-SHA256 con huella parcial de `password_hash`, CSRF + `Origin`/`Host`, sanitización Markdown, *magic bytes* WebP/PDF y motor GitHub App (`GET_LOCK`, `PORTFOLIO.md` → `.github/portfolio.md`). | [docs/SECURITY_AND_SYNC.md](./docs/SECURITY_AND_SYNC.md) |
 | **Hoja de Ruta y ADRs** | Entrega en 2 Hitos (5 fases), los 11 overrides consolidados del Anexo v2.1 y hallazgos iniciales del repositorio. | [docs/ROADMAP.md](./docs/ROADMAP.md) |
 
@@ -125,7 +125,7 @@ portfolio/
 
 ## 6. Entrega en 2 Hitos
 
-- **Hito 1 — Lanzamiento a Producción (Fases 1 a 4):** Configuración SSR + esquema de 14 tablas + Design System, sitio público Zero-JS con seeds limpios, contacto on-site + `/go/*` + `/media/*`, y panel `/admin/*` completo con seguridad OWASP y galería WebP.
+- **Hito 1 — Lanzamiento a Producción (Fases 1 a 4):** Configuración SSR + esquema de 14 tablas + Design System, sitio público Zero-JS con seeds limpios, contacto on-site + `/go/*` + `/media/*`, y panel `/dashboard/*` completo con seguridad OWASP y galería WebP.
 - **Hito 2 — Automatización GitHub App (Fase 5):** Motor de sincronización con `@octokit/app`, GraphQL `nodes(ids:)`, `GET_LOCK`, descarga incremental WebP y estadísticas reales de lenguajes en `/sobre-mi`.
 
 > [!TIP]

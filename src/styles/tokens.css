@@ -1,21 +1,24 @@
 :root {
-	/* Superficies — Opción 1: Cian Pizarra */
-	--bg-base: #0B0F17;
-	--bg-surface: #151C2C;
-	--bg-surface-elevated: #1C2538;
-	--border-subtle: #243047;
-	--border-strong: #334155;
+	/* Superficies — Identidad VF (Azul Petróleo + Menta + Coral) */
+	--bg-base: #081B29;
+	--bg-surface: #0E2A3F;
+	--bg-surface-elevated: #143752;
+	--border-subtle: #1D4666;
+	--border-strong: #2B5B80;
 
 	/* Tipografía */
-	--text-primary: #F1F5F9;
-	--text-secondary: #94A3B8;
-	--text-muted: #64748B;
+	--text-primary: #F0F6FA;
+	--text-secondary: #A9C2D4;
+	--text-muted: #7898B0;
 
-	/* Identidad Cian y Efecto 3D Plano */
-	--accent-3d-shadow: #0284C7;
-	--accent-neon: #00E5FF;
-	--accent-neon-soft: rgba(0, 229, 255, 0.12);
-	--text-on-accent: #0B0F17;
+	/* Identidad de Marca VF y Efecto 3D Plano */
+	--accent-3d-shadow: #0F766E;
+	--accent-neon: #18C0A2;
+	--accent-neon-hover: #24D6B5;
+	--accent-neon-soft: rgba(24, 192, 162, 0.13);
+	--accent-coral: #FF453E;
+	--accent-coral-soft: rgba(255, 69, 62, 0.14);
+	--text-on-accent: #081B29;
 
 	/* Estados semánticos */
 	--status-success: #10B981;

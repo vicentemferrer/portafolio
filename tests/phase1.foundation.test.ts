@@ -217,12 +217,13 @@ describe('Reglas arquitectónicas Fase 1 (Zero-JS, Cian Pizarra, WCAG y Tabs)', 
 		expect(config).toMatch(/mode:\s*['"]standalone['"]/);
 	});
 
-	it('la hoja de estilos usa paleta Cian Pizarra sin #000000 ni #FFFFFF puros', () => {
+	it('la hoja de estilos usa paleta oscura de marca sin #000000 ni #FFFFFF puros', () => {
 		const tokens = readProjectFile('src/styles/tokens.css');
-		expect(tokens).toContain('--bg-base: #0B0F17');
-		expect(tokens).toContain('--bg-surface: #151C2C');
-		expect(tokens).toContain('--accent-3d-shadow: #0284C7');
-		expect(tokens).toContain('--accent-neon: #00E5FF');
+		expect(tokens).toContain('--bg-base: #081B29');
+		expect(tokens).toContain('--bg-surface: #0E2A3F');
+		expect(tokens).toContain('--accent-3d-shadow: #0F766E');
+		expect(tokens).toContain('--accent-neon: #18C0A2');
+		expect(tokens).toContain('--accent-coral: #FF453E');
 
 		const cssFiles = [
 			'src/styles/tokens.css',
@@ -239,6 +240,7 @@ describe('Reglas arquitectónicas Fase 1 (Zero-JS, Cian Pizarra, WCAG y Tabs)', 
 
 	it('los 3 layouts y la portada tienen 0 JS, lang="es", skip-link y menú móvil <details>', () => {
 		const templates = [
+			'src/components/ui/BrandLogo.astro',
 			'src/layouts/PublicLayout.astro',
 			'src/layouts/MinimalCardLayout.astro',
 			'src/layouts/AdminLayout.astro',
@@ -282,6 +284,7 @@ describe('Reglas arquitectónicas Fase 1 (Zero-JS, Cian Pizarra, WCAG y Tabs)', 
 			'src/styles/base.css',
 			'src/styles/components.css',
 			'src/styles/admin.css',
+			'src/components/ui/BrandLogo.astro',
 			'src/layouts/PublicLayout.astro',
 			'src/layouts/MinimalCardLayout.astro',
 			'src/layouts/AdminLayout.astro',

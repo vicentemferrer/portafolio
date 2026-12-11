@@ -13,6 +13,7 @@ import {
 	resolveAdminSessionFromCookie,
 	SESSION_COOKIE_NAME,
 	verifyPassword,
+	verifySameOrigin,
 } from '../src/server/auth';
 import { Database, type DbConnectionLike, type DbPoolLike } from '../src/server/db';
 import {
@@ -121,6 +122,45 @@ describe('Middleware OWASP, Guardia /admin/* y Doble Capa CSRF + Origin (src/mid
 		expect(csp).toContain("script-src 'self'");
 		expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
 		expect(csp).toContain("frame-ancestors 'none'");
+	});
+
+	it('verifySameOrigin acepta peticiones tras proxy TLS con x-forwarded-proto https', () => {
+		const proxiedReq = new Request('http://127.0.0.1:4321/dashboard/projects', {
+			method: 'POST',
+			headers: {
+				Host: 'portafolio.ejemplo.cl',
+				'X-Forwarded-Proto': 'https',
+				Origin: 'https://portafolio.ejemplo.cl',
+			},
+		});
+		expect(verifySameOrigin(proxiedReq, new URL('http://127.0.0.1:4321/dashboard/projects'))).toBe(
+			true,
+		);
+
+		const evilReq = new Request('http://127.0.0.1:4321/dashboard/projects', {
+			method: 'POST',
+			headers: {
+				Host: 'portafolio.ejemplo.cl',
+				'X-Forwarded-Proto': 'https',
+				Origin: 'https://evil.example',
+			},
+		});
+		expect(verifySameOrigin(evilReq, new URL('http://127.0.0.1:4321/dashboard/projects'))).toBe(
+			false,
+		);
+
+		const crossSiteFetchReq = new Request('http://127.0.0.1:4321/dashboard/projects', {
+			method: 'POST',
+			headers: {
+				Host: 'portafolio.ejemplo.cl',
+				'X-Forwarded-Proto': 'https',
+				Origin: 'https://portafolio.ejemplo.cl',
+				'Sec-Fetch-Site': 'cross-site',
+			},
+		});
+		expect(
+			verifySameOrigin(crossSiteFetchReq, new URL('http://127.0.0.1:4321/dashboard/projects')),
+		).toBe(false);
 	});
 
 	it('redirige 302 sin sesión, bloquea 403 CSRF/Origin y preserva body cuando es válido', async () => {

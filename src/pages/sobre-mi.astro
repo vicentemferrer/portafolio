@@ -1,5 +1,6 @@
 ---
-import { ArrowRight, Download } from '@lucide/astro';
+import { ArrowRight, Download, Layers, MessageSquare, Wrench } from '@lucide/astro';
+import BrandLogo from '../components/ui/BrandLogo.astro';
 import SocialIcon from '../components/ui/SocialIcon.astro';
 import PublicLayout from '../layouts/PublicLayout.astro';
 import { getLanguageStatsSafe } from '../server/repositories/languages.repo';
@@ -15,13 +16,6 @@ const whatsappUrl = buildWhatsAppUrl(
 	'Hola Vicente, me gustaría conversar sobre un proyecto de software.',
 );
 
-const initials = settings.contactName
-	.split(/\s+/)
-	.filter(Boolean)
-	.slice(0, 2)
-	.map((part) => part[0]?.toUpperCase() ?? '')
-	.join('') || 'VF';
-
 const steps = [
 	{
 		num: '01 /',
@@ -31,7 +25,7 @@ const steps = [
 	{
 		num: '02 /',
 		title: 'Propuesta clara',
-		body: 'Te entrego un alcance concreto, plazos realistas y presupuesto cerrado sin letras chicas.',
+		body: 'Te entrego un alcance concreto, plazos realistas y una propuesta clara por proyecto o por etapas.',
 	},
 	{
 		num: '03 /',
@@ -40,39 +34,45 @@ const steps = [
 	},
 	{
 		num: '04 /',
-		title: 'Entrega y capacitación',
-		body: 'Puesta en marcha en tu servidor o dominio, guía práctica para el equipo y soporte directo.',
+		title: 'Entrega e inducción',
+		body: 'Puesta en marcha en tu servidor o dominio e inducción práctica al equipo, con soporte continuo opcional según necesidad.',
 	},
 ];
 ---
 
 <PublicLayout
-	title="Sobre mí y Metodología — Vicente Ferrer"
-	description="Trayectoria, proceso de trabajo en 4 pasos, currículum y lenguajes utilizados en sistemas reales por Vicente Ferrer."
+	title="Sobre mí y Enfoque — Vicente Ferrer"
+	description="Perfil profesional de Vicente Ferrer, Ingeniero en Desarrollo de Software (BYU-Idaho): desarrollo full-stack, modernización de sistemas, proceso de trabajo y métricas reales."
 	currentPath="/sobre-mi"
 	settings={settings}
 >
 	<section class="section-block">
 		<div class="container">
-			<span class="eyebrow">SOBRE MÍ // MI TRAYECTORIA &amp; METODOLOGÍA</span>
-			<h1 class="title-3d">Cómo trabajo: tecnología sin complicaciones</h1>
+			<span class="eyebrow">SOBRE MÍ // ENFOQUE Y PERFIL</span>
+			<h1 class="title-3d">Ingeniería práctica, código claro</h1>
 
 			<div class="card bio-grid" style="margin-top: 1.5rem;">
 				<div class="portrait-frame">
-					<div class="portrait-monogram" aria-hidden="true">{initials}</div>
+					<div class="portrait-monogram" aria-hidden="true">
+						<BrandLogo size={42} />
+					</div>
 					<strong>{settings.contactName}</strong>
+					<span class="form-hint">Ingeniero en Desarrollo de Software (BYU-Idaho)</span>
 					<span class="form-hint">{settings.contactLocation}</span>
 				</div>
 
 				<div>
 					<p class="lead">
-						Construyo software para resolver problemas concretos en empresas, organizaciones y
-						equipos pequeños, enfocándome en que cualquier persona pueda usarlo sin esfuerzo ni
-						jerga técnica.
+						Soy Ingeniero en Desarrollo de Software titulado en BYU-Idaho. Diseño, construyo y
+						mantengo aplicaciones web, sistemas internos y automatizaciones pensadas para funcionar
+						con estabilidad y ser fáciles de usar por cualquier persona.
 					</p>
 					<p>
-						{settings.contactName} — {settings.contactTitle}. Priorizo sistemas rápidos, estables y
-						mantenibles a largo plazo.
+						Trabajo de punta a punta: desde interfaces rápidas y accesibles con TypeScript, Astro,
+						React y Next.js, hasta backend, APIs, bases de datos SQL/MongoDB y automatización con
+						Python. Además de desarrollar software desde cero, tengo experiencia modernizando y
+						manteniendo sistemas ya en producción —como plataformas PHP y entornos .NET/C#—
+						priorizando siempre cambios limpios, mantenibles y sin fricción operativa.
 					</p>
 					<div class="actions-row" style="margin-top: 1.25rem;">
 						<a class="btn btn-primary" href="/go/cv">
@@ -90,6 +90,48 @@ const steps = [
 						</a>
 					</div>
 				</div>
+			</div>
+
+			<h2 class="sr-only">Pilares de trabajo</h2>
+			<div class="services-grid" style="margin-top: 1.5rem;">
+				<article class="service-item">
+					<div class="service-item-head">
+						<div class="service-icon-box" aria-hidden="true">
+							<Layers size={22} />
+						</div>
+						<h3>Enfoque full-stack real</h3>
+					</div>
+					<p>
+						Interfaz, lógica de negocio, datos y despliegue resueltos de forma coherente y
+						mantenible.
+					</p>
+				</article>
+
+				<article class="service-item">
+					<div class="service-item-head">
+						<div class="service-icon-box" aria-hidden="true">
+							<Wrench size={22} />
+						</div>
+						<h3>Software nuevo o en marcha</h3>
+					</div>
+					<p>
+						Capacidad tanto para levantar proyectos desde cero como para rescatar y evolucionar
+						plataformas existentes.
+					</p>
+				</article>
+
+				<article class="service-item">
+					<div class="service-item-head">
+						<div class="service-icon-box" aria-hidden="true">
+							<MessageSquare size={22} />
+						</div>
+						<h3>Comunicación sin rodeos</h3>
+					</div>
+					<p>
+						Decisiones técnicas explicadas en lenguaje claro, con avances visibles y
+						acompañamiento directo.
+					</p>
+				</article>
 			</div>
 		</div>
 	</section>

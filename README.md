@@ -6,7 +6,7 @@
 ![Node.js >=22.23](https://img.shields.io/badge/Node.js-%3E%3D22.23.4-339933?style=flat-square)
 ![TypeScript Strict](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square)
 ![MySQL 8.4](https://img.shields.io/badge/MySQL-8.4.3_Laragon-4479A1?style=flat-square)
-![Zero-JS](https://img.shields.io/badge/Public_UI-Zero--JS-00E5FF?style=flat-square)
+![Zero-JS](https://img.shields.io/badge/Public_UI-Zero--JS-18C0A2?style=flat-square)
 
 ---
 
@@ -36,9 +36,9 @@ La documentación está organizada desde el día 1 en dos niveles: **documentos 
 
 ## Características Principales
 
-- **Zero-JS y Accesibilidad Prioritaria:** Navegación móvil universal (`<details>/<summary>` con `Menú ☰`), Lightbox nativo (`popover="auto"`), áreas táctiles `>= 44×44px`, texto `>= 16px` y paleta oscura unificada **"Opción 1: Cian Pizarra"**.
+- **Zero-JS y Accesibilidad Prioritaria:** Navegación móvil universal (`<details>/<summary>` con `Menú ☰`), Lightbox nativo (`popover="auto"`), áreas táctiles `>= 44×44px`, texto `>= 16px` y paleta oscura unificada **"Identidad VF"**.
 - **Gestión de Proyectos y Slugs Seguros:** Soporte para proyectos propios, colaboraciones y manuales, redirecciones permanentes `301` sin bucles y galería WebP optimizada.
-- **Contacto On-Site sin SMTP:** Formularios nativos `POST` con anti-spam invisible (sin CAPTCHAs), patrón PRG `303`, bandeja administrativa en `/admin/consultas` y alerta opcional vía webhook privado.
+- **Contacto On-Site sin SMTP:** Formularios nativos `POST` con anti-spam invisible (sin CAPTCHAs), patrón PRG `303`, bandeja administrativa en `/dashboard/inquiries` y alerta opcional vía webhook privado.
 - **Módulo `/go/*`:** Descarga/visualización de CV (`/go/cv`), vCard al vuelo (`/go/contacto`), tarjeta digital QR (`/go/tarjeta`) y enlaces cortos con conteo de clics (`/go/[slug]`).
 - **Sincronización GitHub App (Hito 2):** Motor incremental bajo demanda protegido por MySQL `GET_LOCK` para repositorios, `PORTFOLIO.md` y estadísticas reales en `/sobre-mi`.
 
@@ -66,6 +66,7 @@ pnpm install
 | `pnpm run seed:dev` | Puebla la BD local `portafolio` con datos ficticios limpios |
 | `pnpm run admin:create` | Crea o actualiza una cuenta administrativa vía CLI (Argon2id) |
 | `pnpm build` | Compila el servidor SSR standalone en `./dist/` |
+| `pnpm start` | Ejecuta el servidor standalone compilado (`node ./dist/server/entry.mjs`) |
 | `pnpm preview` | Previsualiza la compilación localmente |
 
 ---
@@ -83,7 +84,10 @@ DB_NAME=portafolio
 DB_USER=root
 DB_PASSWORD=
 
-# Seguridad y sesiones (/admin y anti-spam)
+# URL pública del sitio (canonicals, Open Graph y Origin)
+SITE_URL=http://localhost:4321
+
+# Seguridad y sesiones (/login, /dashboard/* y anti-spam)
 SESSION_SECRET=
 CONTACT_FORM_SECRET=
 IP_HASH_SALT=
@@ -107,7 +111,7 @@ GITHUB_APP_PRIVATE_KEY_PATH=
 | Hito | Fases | Estado | Alcance |
 | :--- | :--- | :---: | :--- |
 | **Base** | Día 1 | ✅ Completado | Configuración Astro SSR, análisis v2.1 y documentación oficial organizada. |
-| **Hito 1** | Fase 1 | ✅ Completado | `output: 'server'`, `.env.example`, `src/server/db.ts`, `settings.repo.ts`, Design System Cian Pizarra y 3 layouts base. |
+| **Hito 1** | Fase 1 | ✅ Completado | `output: 'server'`, `.env.example`, `src/server/db.ts`, `settings.repo.ts`, Design System **Identidad VF** y 3 layouts base. |
 | **Hito 1** | Fase 2 | ✅ Completado | Sitio público Zero-JS (`/`, `/proyectos`, `/proyectos/[slug]`, `/sobre-mi`, `/cotizar`, `/404`, `/500`), Lucide SSR, Markdown seguro y `dev-seed.mjs`. |
 | **Hito 1** | Fase 3 | ✅ Completado | Singleton `Database`, `POST /api/contacto` (anti-spam + PRG `303` + webhook), `/media/[...path]` y `/go/*`. |
 | **Hito 1** | Fase 4 | ✅ Completado | CLI `create-admin.mjs`, middleware OWASP, auth HMAC-SHA256 + `login_attempts` + CSRF, media WebP, `/login`, `/logout` y panel `/dashboard/*` completo. |

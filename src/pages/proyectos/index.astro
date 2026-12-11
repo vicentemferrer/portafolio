@@ -47,20 +47,15 @@ const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) 
 	description="Catálogo de sistemas web, plataformas de gestión, automatizaciones y colaboraciones desarrolladas por Vicente Ferrer."
 	currentPath="/proyectos"
 >
-	<section class="page-hero-center">
+	<section class="section-block" aria-labelledby="catalogo-titulo">
 		<div class="container">
 			<span class="eyebrow">PORTAFOLIO // CATÁLOGO COMPLETO</span>
-			<h1 class="title-3d">Proyectos &amp; Trabajos</h1>
+			<h1 id="catalogo-titulo" class="title-3d">Proyectos &amp; Trabajos</h1>
 			<p class="lead">
 				Soluciones reales desarrolladas para empresas, organizaciones y proyectos colaborativos.
 			</p>
-		</div>
-	</section>
 
-	<section class="section-block" aria-labelledby="catalogo-resultados" style="padding-top: 1rem;">
-		<div class="container">
-			<h2 id="catalogo-resultados" class="sr-only">Catálogo de proyectos publicados</h2>
-			<nav class="filter-group" aria-labelledby="filtros-catalogo-label">
+			<nav class="filter-group" aria-labelledby="filtros-catalogo-label" style="margin-top: 1.5rem;">
 				<p id="filtros-catalogo-label" class="filter-label">Filtrar por categoría o tecnología</p>
 				<ul class="chip-list">
 					<li>

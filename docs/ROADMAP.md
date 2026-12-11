@@ -23,7 +23,7 @@ flowchart LR
 	H1 --> H2["Hito 2 — Automatización\nFase 5: GitHub App Sync"]
 ```
 
-- **Hito 1 (Lanzamiento a Producción — Fases 1 a 4):** Sitio público completo Zero-JS, paleta oscura unificada, `/go/*`, `/media/*`, `POST /api/contacto` con alerta privada y `/admin/*` funcional para cargar los 4–5 proyectos reales y gestionar consultas.
+- **Hito 1 (Lanzamiento a Producción — Fases 1 a 4):** Sitio público completo Zero-JS, paleta oscura unificada, `/go/*`, `/media/*`, `POST /api/contacto` con alerta privada y panel `/dashboard/*` funcional para cargar los 4–5 proyectos reales y gestionar consultas.
 - **Hito 2 (Automatización GitHub — Fase 5):** Motor de sincronización con GitHub App (`@octokit/app` + GraphQL `nodes(ids:)` + `GET_LOCK` + descarga incremental WebP) y activación de estadísticas reales en `/sobre-mi`.
 
 ---

@@ -17,7 +17,7 @@
 
 ## 1. Cabeceras HTTP y Middleware
 
-`src/middleware.ts` intercepta las peticiones entrantes para proteger `/admin/*` e inyectar cabeceras de endurecimiento en todas las respuestas:
+`src/middleware.ts` intercepta las peticiones entrantes para proteger `/login`, `/logout` y `/dashboard/*` (además de validar origen en `POST /api/contacto`) e inyectar cabeceras de endurecimiento en todas las respuestas:
 
 | Cabecera | Política |
 | :--- | :--- |
@@ -36,9 +36,9 @@
 
 - **Alta de administradores:** Sin ruta pública de registro; creación exclusiva vía CLI (`database/seeds/create-admin.mjs`).
 - **Hashing de contraseñas:** **Argon2id**.
-- **Sesión `/admin/*`:** Cookie firmada **HMAC-SHA256** (`HttpOnly`, `Secure` en producción, `SameSite=Lax`) que incluye `user_id`, fecha de expiración y una huella parcial de `password_hash` para invalidar automáticamente todas las sesiones activas al rotar la contraseña (alternativa documentada: tabla `admin_sessions`).
+- **Sesión `/dashboard/*`:** Cookie firmada **HMAC-SHA256** (`HttpOnly`, `Secure` en producción o proxy HTTPS, `SameSite=Lax`) que incluye `user_id`, fecha de expiración y una huella parcial de `password_hash` para invalidar automáticamente todas las sesiones activas al rotar la contraseña (alternativa documentada: tabla `admin_sessions`).
 - **Bloqueo por fuerza bruta:** Registro persistente en tabla `login_attempts` (bloqueo temporal tras **5 intentos fallidos** por `ip_hash` o `email`). Mensajes de error genéricos sin enumeración de usuarios.
-- **Protección CSRF (doble capa):** Todo formulario `POST` en `/admin/*` incluye y valida un token CSRF vinculado a la sesión activa, además de verificar cabeceras `Origin` / `Host`.
+- **Protección CSRF (doble capa):** Todo formulario `POST` en `/dashboard/*` y `/logout` incluye y valida un token CSRF vinculado a la sesión activa, además de verificar dinámicamente `Origin` / `Host` / `x-forwarded-proto` / `Sec-Fetch-Site` (también aplicado a `POST /login` y `POST /api/contacto`).
 
 ---
 
@@ -67,7 +67,7 @@ Tras persistir una consulta válida, se dispara opcionalmente una alerta HTTP **
 	- Límite máximo: `5 MB`.
 	- Re-codificación obligatoria a **WebP** con `sharp` (eliminando metadatos EXIF).
 	- Almacenamiento en `storage/media/projects/` y limpieza de archivos huérfanos.
-- **CV en PDF (`/admin/configuracion` → `/go/cv`):** Validación de cabecera `%PDF-`, límite de tamaño acotado y cálculo de `cv_sha256` para `ETag` en `storage/documents/`.
+- **CV en PDF (`/dashboard/settings` → `/go/cv`):** Validación de cabecera `%PDF-`, límite de tamaño acotado y cálculo de `cv_sha256` para `ETag` en `storage/documents/`.
 - **Servicio seguro (`/media/[...path]`):** Normalización canónica (`path.resolve`) y verificación estricta de prefijo dentro de `STORAGE_DIR` para bloquear *path traversal* (`../`, `%2e%2e%2f`, rutas absolutas).
 
 ---
@@ -76,7 +76,7 @@ Tras persistir una consulta válida, se dispara opcionalmente una alerta HTTP **
 
 ```mermaid
 flowchart TD
-	Trigger["POST /admin/github/sync\n(Admin + CSRF)"] --> Stale["Marcar sync_logs 'running' > 5 min\ncomo 'failed' (timeout)"]
+	Trigger["POST /dashboard/github/sync\n(Admin + CSRF)"] --> Stale["Marcar sync_logs 'running' > 5 min\ncomo 'failed' (timeout)"]
 	Stale --> Lock{"MySQL GET_LOCK\n'portfolio_github_sync'"}
 	Lock -- "Ocupado" --> Abort["Responder aviso:\nsync ya en curso"]
 	Lock -- "Adquirido" --> Auth["@octokit/app\nJWT RS256 -> Installation Token"]
@@ -87,7 +87,7 @@ flowchart TD
 ```
 
 ### Reglas Operativas del Motor Sync
-1. **Sin webhooks entrantes:** Disparo 100 % manual desde `/admin/github/sync`.
+1. **Sin webhooks entrantes:** Disparo 100 % manual desde `/dashboard/github/sync`.
 2. **Prioridad unificada del documento de portafolio (v2.1):**
 	```graphql
 	rootPortfolioDoc: object(expression: "HEAD:PORTFOLIO.md") {
@@ -110,11 +110,11 @@ Vectores obligatorios a validar durante la Fase 4 del flujo de trabajo en cada m
 
 | Superficie | Vector de Ataque a Probar | Resultado Esperado |
 | :--- | :--- | :--- |
-| Filtros `/proyectos` y `/admin/*` | Inyección SQL en `?tech=`, `?categoria=` y formularios | Consultas parametrizadas; cero fuga o error SQL expuesto. |
+| Filtros `/proyectos` y `/dashboard/*` | Inyección SQL en `?tech=`, `?categoria=` y formularios | Consultas parametrizadas; cero fuga o error SQL expuesto. |
 | `content_md` | `<script>`, `<img onerror=...>`, enlaces `javascript:` | HTML sanitizado; cero ejecución en navegador. |
 | `/media/[...path]` | `../../.env`, `%2e%2e%2f`, rutas absolutas Windows/POSIX | Rechazo inmediato `400`/`404`; nunca sale de `STORAGE_DIR`. |
-| `/admin/login` y `POST /admin/*` | 6 intentos fallidos; POST sin CSRF o con `Origin` externo | Bloqueo en `login_attempts`; rechazo `403`. |
+| `/login` y `POST /dashboard/*` | 6 intentos fallidos; POST sin CSRF o con `Origin` externo | Bloqueo en `login_attempts`; rechazo `403`. |
 | Renombrado de `slug` | `newSlug === oldSlug`; colisión con slug de otro proyecto | No-op seguro o error amigable con `ROLLBACK`; cero bucles `301`. |
 | `POST /api/contacto` | Honeypot lleno, envío `< 2s`, ráfaga desde misma IP | Rechazo silencioso o rate-limit; PRG intacto. |
 | Subida de imágenes / CV | Archivo `.php`/HTML renombrado a `.png` o `.pdf`; > 5 MB | Rechazo por *magic bytes* / límite de tamaño. |
-| `POST /admin/github/sync` | Dos peticiones simultáneas; registro `running` > 5 min | `GET_LOCK` serializa; registro colgado se marca `failed`. |
+| `POST /dashboard/github/sync` | Dos peticiones simultáneas; registro `running` > 5 min | `GET_LOCK` serializa; registro colgado se marca `failed`. |

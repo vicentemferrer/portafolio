@@ -21,11 +21,11 @@ export interface SiteSettingRow extends RowDataPacket {
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
 	contactName: 'Vicente Ferrer',
-	contactTitle: 'Desarrollador de Software',
+	contactTitle: 'Ingeniero en Desarrollo de Software · Full-Stack',
 	contactPhone: '',
 	contactWhatsapp: '',
 	contactEmail: '',
-	contactLocation: 'Chile',
+	contactLocation: 'Ancud, Chile · Remoto y presencial',
 	cvFilePath: '',
 	cvDownloadName: 'CV-Vicente-Ferrer.pdf',
 	cvSha256: '',
