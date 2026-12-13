@@ -3,6 +3,7 @@ import { ArrowRight, Download, Layers, MessageSquare, Wrench } from '@lucide/ast
 import BrandLogo from '../components/ui/BrandLogo.astro';
 import SocialIcon from '../components/ui/SocialIcon.astro';
 import PublicLayout from '../layouts/PublicLayout.astro';
+import { toSafeHexColor } from '../server/http';
 import { getLanguageStatsSafe } from '../server/repositories/languages.repo';
 import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
 
@@ -164,8 +165,7 @@ const steps = [
 					{languageStats.map((stat) => {
 						const pct = Math.max(0, Math.min(100, Number(stat.bytesPct) || 0));
 						const canFilter = stat.publishedProjectsCount > 0 && Boolean(stat.techSlug);
-						const safeHex =
-							stat.colorHex && /^#[0-9A-Fa-f]{6}$/.test(stat.colorHex) ? stat.colorHex : null;
+						const safeHex = toSafeHexColor(stat.colorHex);
 						const accentColor = safeHex || 'var(--accent-neon)';
 
 						return (

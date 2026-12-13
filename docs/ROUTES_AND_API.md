@@ -21,6 +21,7 @@
 │   └── /proyectos/[slug]           # Caso de estudio (301 desde slugs antiguos + ?preview=1 para admin)
 ├── /sobre-mi                       # Biografía, proceso en 4 pasos, CV y lenguajes reales clicables
 ├── /cotizar                        # Formulario guiado + contacto directo + FAQ (<details>)
+├── /gracias                        # Confirmación de envío (te contactaré a la brevedad + inicio/proyectos)
 │
 ├── /go                             # Módulo de enlaces cortos, CV y tarjeta digital
 │   ├── /go/cv                      # PDF activo (inline por defecto; attachment con ?download=1)
@@ -62,17 +63,18 @@
 | `/proyectos` | `GET` | `PublicLayout` | Público | `projects`, `project_technologies`, `technologies`. Filtros `?categoria=` y `?tech=`. |
 | `/proyectos/[slug]` | `GET` | `PublicLayout` | Público / Admin | `projects`, `project_media`, `project_slug_redirects`. `old_slug` publicado → **`301`**. Borrador sin sesión → **`404`**; admin con `?preview=1` ve banner borrador. |
 | `/sobre-mi` | `GET` | `PublicLayout` | Público | CTE normalizada v2.1 (`repository_languages` + `technologies` + conteo publicados) y `site_settings`. |
-| `/cotizar` | `GET` | `PublicLayout` | Público | `site_settings`, feedback `?enviado=1` / `?error=...`. |
+| `/cotizar` | `GET` | `PublicLayout` | Público | `site_settings`, errores por campo y valores preservados vía cookie flash `vf_contact_flash`. |
+| `/gracias` | `GET` | `PublicLayout` | Público | Página de confirmación post-envío (`noindex`, saludo personalizado vía cookie flash + CTAs `/` y `/proyectos`). |
 | `/go/cv` | `GET` | Binario | Público | `Cache-Control: no-cache`, `ETag` (`cv_sha256`), `inline` o `attachment` (`?download=1`). |
 | `/go/contacto` | `GET` | Binario | Público | `Content-Type: text/vcard; charset=utf-8` generado desde `site_settings`. |
 | `/go/tarjeta` | `GET` | `MinimalCardLayout` | Público | `site_settings` + `short_links`. |
 | `/go/[slug]` | `GET` | Redirect | Público | Incrementa `short_links.clicks` y responde **`302`** (nunca `301`). |
 | `/media/[...path]` | `GET` | Binario | Público | Storage externo validado contra *path traversal*. `Cache-Control: public, max-age=31536000, immutable`. |
-| `/api/contacto` | `POST` | Redirect | Público | Honeypot + timestamp firmado + `ip_hash` rate-limit → `contact_inquiries` → webhook (`<= 3000 ms`) → **`303 See Other`**. |
-| `/robots.txt` | `GET` | Texto | Público | Reglas de rastreo (bloquea `/dashboard/`, `/login`, `/logout`, `/go/tarjeta`, `/api/`) y apunta a `/sitemap.xml`. |
+| `/api/contacto` | `POST` | Redirect | Público | Honeypot + timestamp firmado + `ip_hash` rate-limit → `contact_inquiries` → webhook (`<= 3000 ms`) → **`303 See Other`** (`/gracias` o retorno con flash). |
+| `/robots.txt` | `GET` | Texto | Público | Reglas de rastreo (bloquea `/dashboard/`, `/login`, `/logout`, `/go/tarjeta`, `/gracias`, `/api/`) y apunta a `/sitemap.xml`. |
 | `/sitemap.xml` | `GET` | XML | Público | Sitemap dinámico con vistas públicas y `/proyectos/[slug]` publicados (`is_published = 1`). |
 | `/health` | `GET` | JSON | Público | Sonda de disponibilidad (`200` `{"status":"ok","db":"up"}` o `503` si falla MySQL; `Cache-Control: no-store`). |
-| `/login` | `GET`, `POST` | `MinimalCardLayout` | Público | Argon2id + `login_attempts` (5 fallos) + cookie HMAC-SHA256. |
+| `/login` | `GET`, `POST` | `MinimalCardLayout` | Público | `bcryptjs` (coste `12`) + `login_attempts` (5 fallos) + cookie HMAC-SHA256. |
 | `/logout` | `POST` | Redirect | Sesión Admin | Protegido por `src/middleware.ts` (`CSRF` + `Origin`/`Host`) → `303 /login`. |
 | `/dashboard/*` | `GET`, `POST` | `AdminLayout` | Sesión Admin | Protegido por `src/middleware.ts`, token CSRF por sesión y validación `Origin`/`Host`. |
 
@@ -83,7 +85,7 @@
 | Etiqueta | Destino | Comportamiento |
 | :--- | :--- | :--- |
 | `VICENTE FERRER // SOFTWARE` | `/` | Vuelve a portada o sube al inicio. |
-| `Proyectos` | `/#proyectos` | Scroll suave a destacados en `/` (catálogo completo vía `/proyectos`). |
+| `Proyectos` | `/proyectos` | Abre el catálogo completo filtrable por categoría y tecnología. |
 | `Servicios` | `/#servicios` | Scroll suave o navegación al bloque de servicios. |
 | `Sobre mí` | `/sobre-mi` | Trayectoria, metodología en 4 pasos, CV y lenguajes reales. |
 | `Contacto` | `#contacto` | Desplaza al cierre de contacto (en `/cotizar` enlaza al formulario). |

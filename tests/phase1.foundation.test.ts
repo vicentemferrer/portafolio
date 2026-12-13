@@ -210,7 +210,7 @@ describe('Repositorio site_settings (src/server/repositories/settings.repo.ts)',
 	});
 });
 
-describe('Reglas arquitectónicas Fase 1 (Zero-JS, Cian Pizarra, WCAG y Tabs)', () => {
+describe('Reglas arquitectónicas Fase 1 (Zero-JS, Identidad VF, WCAG y Tabs)', () => {
 	it('astro.config.mjs habilita output: server y adapter standalone', () => {
 		const config = readProjectFile('astro.config.mjs');
 		expect(config).toMatch(/output:\s*['"]server['"]/);

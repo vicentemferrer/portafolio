@@ -2,6 +2,7 @@
 import { FileUp, Link, Save, Trash } from '@lucide/astro';
 import AdminPageHeader from '../../components/admin/AdminPageHeader.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { jsonResponse, wantsJsonResponse } from '../../server/http';
 import { MediaValidationError, saveCvPdfUpload } from '../../server/media';
 import {
 	getSiteSettingsSafe,
@@ -18,6 +19,7 @@ let errorMessage: string | null = null;
 let statusMessage: string | null = null;
 
 if (Astro.request.method === 'POST') {
+	const wantsJson = wantsJsonResponse(Astro.request);
 	const formData = await Astro.request.formData();
 	const action = formData.get('action')?.toString() ?? '';
 
@@ -35,6 +37,9 @@ if (Astro.request.method === 'POST') {
 					(formData.get('cv_download_name')?.toString() ?? 'CV-Vicente-Ferrer.pdf').trim(),
 				],
 			]);
+			if (wantsJson) {
+				return jsonResponse({ ok: true, message: 'Datos de identidad y contacto guardados.' });
+			}
 			return Astro.redirect('/dashboard/settings?ok=settings', 303);
 		}
 
@@ -52,6 +57,12 @@ if (Astro.request.method === 'POST') {
 				['cv_sha256', uploaded.sha256],
 				['cv_updated_at', new Date().toISOString()],
 			]);
+			if (wantsJson) {
+				return jsonResponse({
+					ok: true,
+					message: 'Currículum PDF validado y actualizado correctamente.',
+				});
+			}
 			return Astro.redirect('/dashboard/settings?ok=cv', 303);
 		}
 
@@ -61,6 +72,9 @@ if (Astro.request.method === 'POST') {
 				targetUrl: formData.get('target_url')?.toString() ?? '',
 				label: formData.get('label')?.toString() ?? '',
 			});
+			if (wantsJson) {
+				return jsonResponse({ ok: true, message: 'Enlace corto guardado correctamente.' });
+			}
 			return Astro.redirect('/dashboard/settings?ok=link', 303);
 		}
 
@@ -70,6 +84,12 @@ if (Astro.request.method === 'POST') {
 			if (id > 0) {
 				await toggleShortLinkActive(id, nextActive);
 			}
+			if (wantsJson) {
+				return jsonResponse({
+					ok: true,
+					message: nextActive ? 'Enlace corto activado.' : 'Enlace corto desactivado.',
+				});
+			}
 			return Astro.redirect('/dashboard/settings?ok=link', 303);
 		}
 
@@ -78,11 +98,17 @@ if (Astro.request.method === 'POST') {
 			if (id > 0) {
 				await deleteShortLink(id);
 			}
+			if (wantsJson) {
+				return jsonResponse({ ok: true, message: 'Enlace corto eliminado.' });
+			}
 			return Astro.redirect('/dashboard/settings?ok=deleted', 303);
 		}
 	} catch (error) {
 		errorMessage =
 			error instanceof Error ? error.message : 'No se pudieron guardar los cambios.';
+		if (wantsJson) {
+			return jsonResponse({ ok: false, message: errorMessage }, 400);
+		}
 	}
 }
 
@@ -124,7 +150,13 @@ const KIND_LABELS: Record<string, string> = {
 		<div class="admin-grid-weighted">
 			<section class="card" aria-labelledby="identidad-titulo">
 			<h2 id="identidad-titulo">Identidad pública y contacto</h2>
-			<form class="form-stack" method="POST" action="/dashboard/settings">
+			<form
+				class="form-stack"
+				method="POST"
+				action="/dashboard/settings"
+				data-admin-async="refresh"
+				data-refresh-targets=""
+			>
 				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 				<input type="hidden" name="action" value="save_settings" />
 
@@ -218,7 +250,7 @@ const KIND_LABELS: Record<string, string> = {
 			</form>
 		</section>
 
-		<section class="card" aria-labelledby="cv-titulo">
+		<section id="settings-cv-section" class="card" aria-labelledby="cv-titulo">
 			<h2 id="cv-titulo">Currículum en PDF (/go/cv)</h2>
 			<p>
 				Estado actual:{' '}
@@ -236,6 +268,9 @@ const KIND_LABELS: Record<string, string> = {
 				method="POST"
 				action="/dashboard/settings"
 				enctype="multipart/form-data"
+				data-admin-async="refresh"
+				data-refresh-targets="settings-cv-section"
+				data-reset-on-ok
 			>
 				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 				<input type="hidden" name="action" value="upload_cv" />
@@ -269,7 +304,15 @@ const KIND_LABELS: Record<string, string> = {
 
 		<section class="card" aria-labelledby="shortlinks-titulo">
 			<h2 id="shortlinks-titulo">Enlaces cortos (/go/*)</h2>
-			<form class="form-stack" method="POST" action="/dashboard/settings" style="margin-bottom: 1.5rem;">
+			<form
+				class="form-stack"
+				method="POST"
+				action="/dashboard/settings"
+				style="margin-bottom: 1.5rem;"
+				data-admin-async="refresh"
+				data-refresh-targets="settings-links-table-wrap"
+				data-reset-on-ok
+			>
 				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 				<input type="hidden" name="action" value="upsert_link" />
 
@@ -319,7 +362,7 @@ const KIND_LABELS: Record<string, string> = {
 				</div>
 			</form>
 
-			<div class="admin-table-wrap">
+			<div id="settings-links-table-wrap" class="admin-table-wrap">
 				<table class="admin-table">
 					<caption class="sr-only">Enlaces cortos registrados en /go/</caption>
 					<thead>
@@ -353,7 +396,12 @@ const KIND_LABELS: Record<string, string> = {
 								</td>
 								<td data-label="Acciones">
 									<div class="admin-inline-form">
-										<form method="POST" action="/dashboard/settings">
+										<form
+											method="POST"
+											action="/dashboard/settings"
+											data-admin-async="refresh"
+											data-refresh-targets="settings-links-table-wrap"
+										>
 											<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 											<input type="hidden" name="action" value="toggle_link" />
 											<input type="hidden" name="id" value={String(link.id)} />
@@ -368,7 +416,12 @@ const KIND_LABELS: Record<string, string> = {
 										</form>
 
 										{link.kind === 'redirect' && (
-											<form method="POST" action="/dashboard/settings">
+											<form
+												method="POST"
+												action="/dashboard/settings"
+												data-admin-async="refresh"
+												data-refresh-targets="settings-links-table-wrap"
+											>
 												<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 												<input type="hidden" name="action" value="delete_link" />
 												<input type="hidden" name="id" value={String(link.id)} />
@@ -391,4 +444,6 @@ const KIND_LABELS: Record<string, string> = {
 			</div>
 		</section>
 	</div>
+
+	<script src="/admin-actions.js" defer></script>
 </AdminLayout>

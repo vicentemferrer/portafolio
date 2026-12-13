@@ -1,0 +1,58 @@
+---
+import { ArrowLeft, CircleCheckBig, FolderKanban } from '@lucide/astro';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import {
+	clearContactFlashCookieHeader,
+	isSecureRequest,
+	parseContactFlashFromCookieHeader,
+} from '../server/contact-flash';
+
+const flash = parseContactFlashFromCookieHeader(Astro.request.headers.get('cookie'), '/gracias');
+if (flash) {
+	Astro.response.headers.append(
+		'Set-Cookie',
+		clearContactFlashCookieHeader(isSecureRequest(Astro.request)),
+	);
+	Astro.response.headers.set('Cache-Control', 'no-store');
+}
+
+const firstName = flash?.senderName?.trim().split(/\s+/)[0] ?? '';
+---
+
+<PublicLayout
+	title="¡Gracias por tu consulta! — Vicente Ferrer"
+	description="Recibimos tu solicitud de contacto y te responderemos a la brevedad."
+	noindex={true}
+>
+	<section class="error-shell" aria-labelledby="gracias-titulo">
+		<div class="container">
+			<div class="error-card thank-you-card">
+				<div class="thank-you-icon" aria-hidden="true">
+					<CircleCheckBig size={28} />
+				</div>
+				<span class="eyebrow">CONSULTA RECIBIDA // CONFIRMACIÓN</span>
+				<h1 id="gracias-titulo" class="title-3d">
+					{firstName ? `¡Gracias por escribirme, ${firstName}!` : '¡Gracias por escribirme!'}
+				</h1>
+				<p class="lead">
+					Recibí tu consulta correctamente. Revisaré los detalles y{' '}
+					<strong>te contactaré a la brevedad</strong> por el canal que indicaste.
+				</p>
+				<p>
+					Mientras tanto, puedes volver a la página principal o explorar otros proyectos publicados
+					en el portafolio.
+				</p>
+				<div class="actions-row" style="margin-top: 1.5rem;">
+					<a class="btn btn-primary" href="/">
+						<ArrowLeft size={18} aria-hidden="true" />
+						<span>Volver al inicio</span>
+					</a>
+					<a class="btn btn-secondary" href="/proyectos">
+						<FolderKanban size={18} aria-hidden="true" />
+						<span>Ver proyectos</span>
+					</a>
+				</div>
+			</div>
+		</div>
+	</section>
+</PublicLayout>

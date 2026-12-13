@@ -1,17 +1,22 @@
 ---
-import { ArrowLeft, ExternalLink, Lock } from '@lucide/astro';
+import { ArrowLeft, ArrowRight, ExternalLink, Lock } from '@lucide/astro';
 import GalleryLightbox from '../../components/public/GalleryLightbox.astro';
 import SocialIcon from '../../components/ui/SocialIcon.astro';
 import StatusMessages from '../../components/ui/StatusMessages.astro';
 import PublicLayout from '../../layouts/PublicLayout.astro';
+import { toSafeHexColor } from '../../server/http';
 import { renderSafeMarkdown } from '../../server/markdown';
 import { resolveProjectBySlug, type ProjectStatus } from '../../server/repositories/projects.repo';
+import { buildWhatsAppUrl, getSiteSettingsSafe } from '../../server/repositories/settings.repo';
 
 const rawSlug = Astro.params.slug ?? '';
 const allowDraftPreview =
 	Boolean(Astro.locals.adminUser) && Astro.url.searchParams.get('preview') === '1';
 
-const resolution = await resolveProjectBySlug(rawSlug, { allowDraftPreview });
+const [resolution, settings] = await Promise.all([
+	resolveProjectBySlug(rawSlug, { allowDraftPreview }),
+	getSiteSettingsSafe(),
+]);
 
 if (resolution.kind === 'redirect') {
 	return Astro.redirect(`/proyectos/${resolution.targetSlug}`, 301);
@@ -34,7 +39,12 @@ const safeContentHtml = project ? renderSafeMarkdown(project.contentMd) : '';
 const hasContributionBlock = Boolean(
 	project && project.sourceType === 'contribution' && project.contributionMeta,
 );
-const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : null);
+const whatsappUrl = project
+	? buildWhatsAppUrl(
+			settings.contactWhatsapp,
+			`Hola Vicente, vi tu proyecto "${project.title}" y me gustaría conversar sobre una solución similar.`,
+		)
+	: null;
 ---
 
 {project ? (
@@ -43,6 +53,7 @@ const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) 
 		description={project.tagline}
 		ogImage={project.coverImagePath ?? undefined}
 		canonicalPath={`/proyectos/${project.slug}`}
+		settings={settings}
 		noindex={isDraftPreview}
 		currentPath="/proyectos"
 	>
@@ -96,7 +107,7 @@ const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) 
 						{project.technologies.length > 0 && (
 							<ul class="chip-list" style="margin-top: 1rem;" aria-label="Tecnologías del proyecto">
 								{project.technologies.map((tech) => {
-									const colorHex = toSafeHex(tech.colorHex);
+									const colorHex = toSafeHexColor(tech.colorHex);
 									return (
 										<li>
 											<a
@@ -209,7 +220,7 @@ const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) 
 									<h3 class="filter-label" style="margin: 0;">Tecnologías</h3>
 									<ul class="chip-list" style="margin-top: 0.5rem;">
 										{project.technologies.map((tech) => {
-											const colorHex = toSafeHex(tech.colorHex);
+											const colorHex = toSafeHexColor(tech.colorHex);
 											return (
 												<li>
 													<a
@@ -269,13 +280,31 @@ const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) 
 								</figcaption>
 							</figure>
 						)}
-
-						<div class="card-elevated">
-							<h2>¿Necesitas algo similar?</h2>
-							<p>Cuéntame tu caso y evaluamos la mejor alternativa para tu negocio.</p>
-							<a class="btn btn-primary" href="/cotizar">Cotizar proyecto similar</a>
-						</div>
 					</aside>
+				</div>
+
+				<div class="card callout-banner" style="margin-top: 2rem;">
+					<div class="callout-banner-copy">
+						<h2>¿Necesitas una solución similar?</h2>
+						<p>
+							Cuéntame tu caso y evaluamos la alternativa más simple y sostenible para tu negocio.
+						</p>
+					</div>
+					<div class="actions-row">
+						<a class="btn btn-primary" href="/cotizar">
+							<span>Cotizar proyecto similar</span>
+							<ArrowRight size={17} aria-hidden="true" />
+						</a>
+						<a
+							class="btn btn-secondary"
+							href={whatsappUrl ?? '/go/tarjeta'}
+							target={whatsappUrl ? '_blank' : undefined}
+							rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+						>
+							<SocialIcon brand="whatsapp" size={18} />
+							<span>Hablar por WhatsApp</span>
+						</a>
+					</div>
 				</div>
 			</div>
 		</section>

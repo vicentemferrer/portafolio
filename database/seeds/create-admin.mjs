@@ -1,6 +1,6 @@
 import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
-import argon2 from 'argon2';
+import bcrypt from 'bcryptjs';
 import mysql from 'mysql2/promise';
 
 try {
@@ -49,6 +49,9 @@ async function resolveCredentials() {
 	if (password.length < 12) {
 		throw new Error('La contraseña debe tener al menos 12 caracteres.');
 	}
+	if (Buffer.byteLength(password, 'utf8') > 72) {
+		throw new Error('La contraseña no puede superar los 72 bytes.');
+	}
 
 	return { email, password };
 }
@@ -56,12 +59,7 @@ async function resolveCredentials() {
 async function main() {
 	const { email, password } = await resolveCredentials();
 
-	const passwordHash = await argon2.hash(password, {
-		type: argon2.argon2id,
-		memoryCost: 65536,
-		timeCost: 3,
-		parallelism: 1,
-	});
+	const passwordHash = await bcrypt.hash(password, 12);
 
 	const conn = await mysql.createConnection({
 		host: process.env.DB_HOST || '127.0.0.1',

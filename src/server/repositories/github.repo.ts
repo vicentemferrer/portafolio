@@ -349,43 +349,6 @@ function mapRepoAdminRow(row: RepoAdminQueryRow): GithubRepoAdminRow {
 	};
 }
 
-export async function listGithubRepositoriesAdmin(
-	poolOverride?: DbPoolLike,
-): Promise<GithubRepoAdminRow[]> {
-	const rows = await Database.getInstance().query<RepoAdminQueryRow[]>(
-		`SELECT
-			gr.id,
-			gr.github_repo_id,
-			gr.github_node_id,
-			gr.installation_id AS installation_db_id,
-			gi.github_installation_id,
-			gr.owner,
-			gr.name,
-			gr.full_name,
-			gr.default_branch,
-			gr.is_private,
-			gr.is_archived,
-			gr.is_accessible,
-			gr.primary_language,
-			gr.latest_version,
-			gr.has_portfolio_doc,
-			gr.portfolio_doc_path,
-			gr.portfolio_doc_sha,
-			gr.include_in_language_stats,
-			gr.last_synced_at,
-			p.id AS project_id,
-			p.slug AS project_slug,
-			p.sync_mode AS project_sync_mode
-		FROM github_repositories gr
-		JOIN github_installations gi ON gi.id = gr.installation_id
-		LEFT JOIN projects p ON p.github_repository_id = gr.id
-		ORDER BY gr.has_portfolio_doc DESC, gr.repo_pushed_at DESC, gr.full_name ASC`,
-		[],
-		poolOverride,
-	);
-	return rows.map(mapRepoAdminRow);
-}
-
 const GITHUB_REPO_FILTER_CLAUSES: Record<GithubRepoFilter, string> = {
 	all: '1 = 1',
 	with_doc: 'gr.has_portfolio_doc = TRUE',
@@ -551,10 +514,10 @@ export async function upsertGithubRepository(
 		`INSERT INTO github_repositories (
 			github_repo_id, github_node_id, installation_id, owner, name, full_name,
 			description, homepage_url, html_url, default_branch, is_private, is_archived,
-			is_accessible, primary_language, latest_version, has_portfolio_doc,
+			is_accessible, include_in_language_stats, primary_language, latest_version, has_portfolio_doc,
 			portfolio_doc_path, portfolio_doc_sha, repo_created_at, repo_pushed_at, last_synced_at
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?, ?, ?, ?, ?, NOW())
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, FALSE, ?, ?, ?, ?, ?, ?, ?, NOW())
 		ON DUPLICATE KEY UPDATE
 			github_node_id = VALUES(github_node_id),
 			installation_id = VALUES(installation_id),

@@ -3,6 +3,7 @@ import { Mail } from '@lucide/astro';
 import AdminPageHeader from '../../components/admin/AdminPageHeader.astro';
 import SocialIcon from '../../components/ui/SocialIcon.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { jsonResponse, wantsJsonResponse } from '../../server/http';
 import {
 	listContactInquiries,
 	updateInquiryAdminFields,
@@ -11,6 +12,7 @@ import {
 import { buildWhatsAppUrl } from '../../server/repositories/settings.repo';
 
 if (Astro.request.method === 'POST') {
+	const wantsJson = wantsJsonResponse(Astro.request);
 	const formData = await Astro.request.formData();
 	const id = Number.parseInt(formData.get('id')?.toString() ?? '0', 10);
 	const status = (formData.get('status')?.toString() ?? 'new') as InquiryStatus;
@@ -19,6 +21,12 @@ if (Astro.request.method === 'POST') {
 
 	if (Number.isInteger(id) && id > 0) {
 		await updateInquiryAdminFields(id, status, notes);
+	}
+	if (wantsJson) {
+		return jsonResponse({
+			ok: true,
+			message: 'Estado y notas de la consulta actualizados correctamente.',
+		});
 	}
 	const qs = currentFilter && currentFilter !== 'all' ? `&estado=${encodeURIComponent(currentFilter)}` : '';
 	return Astro.redirect(`/dashboard/inquiries?ok=actualizado${qs}`, 303);
@@ -98,11 +106,12 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 		</ul>
 	</nav>
 
-	{inquiries.length === 0 ? (
-		<div class="card">
-			<p style="margin-bottom: 0;">No hay consultas registradas para el filtro actual.</p>
-		</div>
-	) : (
+	<div id="inquiries-list-wrap">
+		{inquiries.length === 0 ? (
+			<div class="card">
+				<p style="margin-bottom: 0;">No hay consultas registradas para el filtro actual.</p>
+			</div>
+		) : (
 		<div class="admin-table-wrap">
 			<table class="admin-table">
 				<caption class="sr-only">Consultas recibidas on-site</caption>
@@ -177,7 +186,15 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 								</td>
 
 								<td data-label="Estado y notas">
-									<form class="form-stack" style="gap: 0.5rem;" method="POST" action="/dashboard/inquiries">
+									<form
+										class="form-stack"
+										style="gap: 0.5rem;"
+										method="POST"
+										action="/dashboard/inquiries"
+										data-admin-async="refresh"
+										data-refresh-targets="inquiries-list-wrap"
+										data-sync-nav-badge
+									>
 										<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 										<input type="hidden" name="id" value={String(inq.id)} />
 										<input type="hidden" name="filter" value={activeFilter} />
@@ -216,4 +233,7 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 			</table>
 		</div>
 	)}
+	</div>
+
+	<script src="/admin-actions.js" defer></script>
 </AdminLayout>

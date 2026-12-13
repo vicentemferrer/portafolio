@@ -11,6 +11,7 @@ export const GET: APIRoute = async ({ url }) => {
 		'Disallow: /login',
 		'Disallow: /logout',
 		'Disallow: /go/tarjeta',
+		'Disallow: /gracias',
 		'Disallow: /api/',
 		'',
 		`Sitemap: ${siteBaseUrl}/sitemap.xml`,

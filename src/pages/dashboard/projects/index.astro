@@ -2,27 +2,41 @@
 import { Eye, Pencil, Plus } from '@lucide/astro';
 import AdminPageHeader from '../../../components/admin/AdminPageHeader.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { jsonResponse, wantsJsonResponse } from '../../../server/http';
 import {
 	listAdminProjects,
 	updateProjectQuickFlags,
 } from '../../../server/repositories/projects.repo';
 
 if (Astro.request.method === 'POST') {
+	const wantsJson = wantsJsonResponse(Astro.request);
 	const formData = await Astro.request.formData();
 	const action = formData.get('action')?.toString() ?? '';
 	const id = Number.parseInt(formData.get('id')?.toString() ?? '0', 10);
+	let jsonMessage = 'Estado u orden del proyecto actualizado.';
 
 	if (id > 0) {
 		if (action === 'toggle_published') {
-			await updateProjectQuickFlags(id, { isPublished: formData.get('next_val') === '1' });
+			const nextPublished = formData.get('next_val') === '1';
+			await updateProjectQuickFlags(id, { isPublished: nextPublished });
+			jsonMessage = nextPublished ? 'Proyecto publicado.' : 'Proyecto pasado a borrador.';
 		} else if (action === 'toggle_featured') {
-			await updateProjectQuickFlags(id, { isFeatured: formData.get('next_val') === '1' });
+			const nextFeatured = formData.get('next_val') === '1';
+			await updateProjectQuickFlags(id, { isFeatured: nextFeatured });
+			jsonMessage = nextFeatured
+				? 'Proyecto marcado como destacado.'
+				: 'Proyecto quitado de destacados.';
 		} else if (action === 'set_order') {
 			const orderVal = Number.parseInt(formData.get('display_order')?.toString() ?? '100', 10);
 			if (Number.isInteger(orderVal)) {
 				await updateProjectQuickFlags(id, { displayOrder: orderVal });
+				jsonMessage = 'Orden del proyecto actualizado.';
 			}
 		}
+	}
+
+	if (wantsJson) {
+		return jsonResponse({ ok: true, message: jsonMessage });
 	}
 
 	return Astro.redirect('/dashboard/projects?ok=actualizado', 303);
@@ -69,7 +83,7 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 			</p>
 		</div>
 	) : (
-		<div class="admin-table-wrap">
+		<div id="projects-table-wrap" class="admin-table-wrap">
 			<table class="admin-table">
 				<caption class="sr-only">Listado de proyectos del portafolio</caption>
 				<thead>
@@ -100,7 +114,13 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 							</td>
 
 						<td data-label="Orden">
-							<form class="admin-inline-form" method="POST" action="/dashboard/projects">
+							<form
+								class="admin-inline-form"
+								method="POST"
+								action="/dashboard/projects"
+								data-admin-async="refresh"
+								data-refresh-targets="projects-table-wrap"
+							>
 								<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 								<input type="hidden" name="action" value="set_order" />
 								<input type="hidden" name="id" value={String(project.id)} />
@@ -123,7 +143,12 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 						</td>
 
 						<td data-label="Publicado">
-							<form method="POST" action="/dashboard/projects">
+							<form
+								method="POST"
+								action="/dashboard/projects"
+								data-admin-async="refresh"
+								data-refresh-targets="projects-table-wrap"
+							>
 								<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 								<input type="hidden" name="action" value="toggle_published" />
 								<input type="hidden" name="id" value={String(project.id)} />
@@ -139,7 +164,12 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 						</td>
 
 						<td data-label="Destacado">
-							<form method="POST" action="/dashboard/projects">
+							<form
+								method="POST"
+								action="/dashboard/projects"
+								data-admin-async="refresh"
+								data-refresh-targets="projects-table-wrap"
+							>
 								<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 								<input type="hidden" name="action" value="toggle_featured" />
 								<input type="hidden" name="id" value={String(project.id)} />
@@ -182,4 +212,6 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 			</table>
 		</div>
 	)}
+
+	<script src="/admin-actions.js" defer></script>
 </AdminLayout>

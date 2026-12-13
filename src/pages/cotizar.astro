@@ -3,6 +3,11 @@ import { Mail, Phone, Send } from '@lucide/astro';
 import SocialIcon from '../components/ui/SocialIcon.astro';
 import StatusMessages from '../components/ui/StatusMessages.astro';
 import PublicLayout from '../layouts/PublicLayout.astro';
+import {
+	clearContactFlashCookieHeader,
+	isSecureRequest,
+	parseContactFlashFromCookieHeader,
+} from '../server/contact-flash';
 import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
 import { createSignedFormToken } from '../server/security';
 
@@ -12,13 +17,25 @@ const whatsappUrl = buildWhatsAppUrl(
 	'Hola Vicente, quiero cotizar un proyecto de software.',
 );
 
-const sent = Astro.url.searchParams.get('enviado') === '1';
-const errorCode = Astro.url.searchParams.get('error');
+const flash = parseContactFlashFromCookieHeader(Astro.request.headers.get('cookie'), '/cotizar');
+if (flash) {
+	Astro.response.headers.append(
+		'Set-Cookie',
+		clearContactFlashCookieHeader(isSecureRequest(Astro.request)),
+	);
+	Astro.response.headers.set('Cache-Control', 'no-store');
+}
+
+const sent = Boolean(flash?.sent);
+const errorCode = flash?.errorCode ?? null;
+const fieldErrors = flash?.fieldErrors ?? {};
+const savedValues = flash?.values;
+const selectedProjectTypes = new Set(savedValues?.project_types ?? []);
+const selectedChannel = savedValues?.contact_channel ?? 'whatsapp';
 const formToken = createSignedFormToken();
 
 const ERROR_MESSAGES: Record<string, string> = {
-	datos_invalidos:
-		'Verifica que tu nombre, canal, dato de contacto y descripción estén completos y sean válidos.',
+	datos_invalidos: 'Revisa los campos marcados en rojo antes de volver a enviar.',
 	tiempo_invalido:
 		'Por seguridad, espera unos segundos antes de enviar o recarga la página e inténtalo nuevamente.',
 	limite_envios:
@@ -104,66 +121,131 @@ const faqs = [
 						<div class="choice-grid">
 							{projectTypeOptions.map((option) => (
 								<label class="choice-card">
-									<input type="checkbox" name="project_types" value={option} />
+									<input
+										type="checkbox"
+										name="project_types"
+										value={option}
+										checked={selectedProjectTypes.has(option)}
+									/>
 									<span>{option}</span>
 								</label>
 							))}
 						</div>
 					</fieldset>
 
-					<div class="form-field">
+					<div class={fieldErrors.message ? 'form-field has-error' : 'form-field'}>
 						<label for="cotizar-message">2. Describe brevemente tu negocio o necesidad</label>
 						<textarea
 							id="cotizar-message"
-							class="textarea"
+							class={fieldErrors.message ? 'textarea is-invalid' : 'textarea'}
 							name="message"
 							rows="4"
 							required
+							minlength="5"
 							maxlength="2500"
+							aria-invalid={fieldErrors.message ? 'true' : undefined}
+							aria-describedby="cotizar-message-error"
 							placeholder="Ej: Necesito un sistema sencillo para controlar pedidos, stock y emitir comprobantes..."
-						></textarea>
+						>{savedValues?.message ?? ''}</textarea>
+						<p
+							id="cotizar-message-error"
+							class="field-error"
+							role={fieldErrors.message ? 'alert' : undefined}
+						>
+							{fieldErrors.message ?? 'Cuéntame brevemente qué necesitas (mínimo 5 caracteres).'}
+						</p>
 					</div>
 
 					<fieldset class="quote-fieldset">
 						<legend>3. Tus datos de contacto</legend>
 
-						<div class="form-field">
+						<div class={fieldErrors.name ? 'form-field has-error' : 'form-field'}>
 							<label for="cotizar-name">Nombre completo</label>
 							<input
 								id="cotizar-name"
-								class="input"
+								class={fieldErrors.name ? 'input is-invalid' : 'input'}
 								type="text"
 								name="name"
 								required
+								minlength="2"
 								maxlength="120"
+								pattern=".*\S.*\S.*"
+								title="Ingresa tu nombre completo (al menos 2 caracteres)."
 								autocomplete="name"
+								value={savedValues?.name ?? ''}
+								aria-invalid={fieldErrors.name ? 'true' : undefined}
+								aria-describedby="cotizar-name-error"
 								placeholder="Ej: Carlos Rojas"
 							/>
+							<p
+								id="cotizar-name-error"
+								class="field-error"
+								role={fieldErrors.name ? 'alert' : undefined}
+							>
+								{fieldErrors.name ?? 'Ingresa tu nombre completo (al menos 2 caracteres).'}
+							</p>
 						</div>
 
 						<div class="contact-channel-grid">
-							<div class="form-field">
+							<div class={fieldErrors.contact_channel ? 'form-field has-error' : 'form-field'}>
 								<label for="cotizar-channel">Canal preferido</label>
-								<select id="cotizar-channel" class="select" name="contact_channel" required>
-									<option value="whatsapp">WhatsApp</option>
-									<option value="phone">Teléfono</option>
-									<option value="email">Correo electrónico</option>
+								<select
+									id="cotizar-channel"
+									class={fieldErrors.contact_channel ? 'select is-invalid' : 'select'}
+									name="contact_channel"
+									required
+									aria-invalid={fieldErrors.contact_channel ? 'true' : undefined}
+									aria-describedby="cotizar-channel-error"
+								>
+									<option value="whatsapp" selected={selectedChannel === 'whatsapp'}>
+										WhatsApp
+									</option>
+									<option value="phone" selected={selectedChannel === 'phone'}>
+										Teléfono
+									</option>
+									<option value="email" selected={selectedChannel === 'email'}>
+										Correo electrónico
+									</option>
 								</select>
+								<p
+									id="cotizar-channel-error"
+									class="field-error"
+									role={fieldErrors.contact_channel ? 'alert' : undefined}
+								>
+									{fieldErrors.contact_channel ?? 'Selecciona un canal de contacto válido.'}
+								</p>
 							</div>
 
-							<div class="form-field">
+							<div class={fieldErrors.contact_info ? 'form-field has-error' : 'form-field'}>
 								<label for="cotizar-contact-info">Teléfono, WhatsApp o correo</label>
 								<input
 									id="cotizar-contact-info"
-									class="input"
+									class={fieldErrors.contact_info ? 'input is-invalid' : 'input'}
 									type="text"
 									name="contact_info"
 									required
+									minlength="3"
 									maxlength="190"
+									pattern=".*\S.*\S.*\S.*"
+									title="Ingresa un teléfono, WhatsApp o correo electrónico válido (mínimo 3 caracteres)."
+									value={savedValues?.contact_info ?? ''}
+									aria-invalid={fieldErrors.contact_info ? 'true' : undefined}
+									aria-describedby="cotizar-contact-info-error"
 									placeholder="Ej: +56 9 1234 5678 o nombre@correo.cl"
 								/>
+								<p
+									id="cotizar-contact-info-error"
+									class="field-error"
+									role={fieldErrors.contact_info ? 'alert' : undefined}
+								>
+									{fieldErrors.contact_info ??
+										'Ingresa un teléfono, WhatsApp o correo electrónico válido.'}
+								</p>
 							</div>
 						</div>
+						<p class="form-hint">
+							WhatsApp o teléfono: al menos 7 dígitos. Correo: formato válido (ej: nombre@correo.cl).
+						</p>
 					</fieldset>
 
 					<div>

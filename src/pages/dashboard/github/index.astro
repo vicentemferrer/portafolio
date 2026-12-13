@@ -5,6 +5,7 @@ import AdminPageHeader from '../../../components/admin/AdminPageHeader.astro';
 import Pagination from '../../../components/ui/Pagination.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isGitHubAppConfigured } from '../../../server/github/client';
+import { jsonResponse, wantsJsonResponse } from '../../../server/http';
 import {
 	listGithubRepositoriesAdminPaginated,
 	listRecentSyncLogs,
@@ -27,6 +28,7 @@ let errorMessage: string | null = null;
 let statusMessage: string | null = null;
 
 if (Astro.request.method === 'POST') {
+	const wantsJson = wantsJsonResponse(Astro.request);
 	const formData = await Astro.request.formData();
 	const action = formData.get('action')?.toString() ?? '';
 	const returnPage = parsePage(formData.get('return_page')?.toString() ?? null);
@@ -38,6 +40,24 @@ if (Astro.request.method === 'POST') {
 		if (repoId > 0) {
 			await setRepositoryStatsInclusion(repoId, nextVal);
 		}
+
+		if (wantsJson) {
+			const updated = await listGithubRepositoriesAdminPaginated({
+				page: 1,
+				pageSize: 1,
+				filter: 'all',
+			});
+			return jsonResponse({
+				ok: true,
+				repositoryId: repoId,
+				includeInLanguageStats: nextVal,
+				inLanguageStats: updated.summary.inLanguageStats,
+				message: nextVal
+					? 'Repositorio incluido en métricas públicas.'
+					: 'Repositorio excluido de métricas públicas.',
+			});
+		}
+
 		const params = new URLSearchParams({ ok: 'repo_toggle' });
 		if (returnFilter !== 'all') {
 			params.set('filtro', returnFilter);
@@ -133,7 +153,12 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 	adminEmail={Astro.locals.adminUser?.email}
 >
 	<AdminPageHeader eyebrow="ADMINISTRACIÓN // GITHUB APP" title="Repositorios GitHub">
-		<form slot="actions" method="POST" action="/dashboard/github/sync">
+		<form
+			slot="actions"
+			method="POST"
+			action="/dashboard/github/sync"
+			data-admin-async="github-sync"
+		>
 			<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 			<input type="hidden" name="scope" value="all" />
 			<input type="hidden" name="return_page" value={String(repoPage.page)} />
@@ -142,6 +167,7 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 				class="btn btn-primary"
 				type="submit"
 				disabled={!configCheck.configured}
+				data-config-disabled={!configCheck.configured ? '1' : undefined}
 			>
 				<RefreshCw size={18} aria-hidden="true" />
 				<span>Sincronizar con GitHub</span>
@@ -149,13 +175,20 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 		</form>
 	</AdminPageHeader>
 
-	<AdminKpiGrid
-		heading="Métricas de sincronización"
-		headingId="kpi-github-titulo"
-		items={kpiItems}
-	/>
+	<div id="github-kpis-wrap">
+		<AdminKpiGrid
+			heading="Métricas de sincronización"
+			headingId="kpi-github-titulo"
+			items={kpiItems}
+		/>
+	</div>
 
-	<section class="form-stack" aria-labelledby="repos-espejo-titulo" style="margin-bottom: 1.5rem;">
+	<section
+		id="github-repos-section"
+		class="form-stack"
+		aria-labelledby="repos-espejo-titulo"
+		style="margin-bottom: 1.5rem;"
+	>
 		<div class="admin-section-toolbar">
 			<h2 id="repos-espejo-titulo">Espejo de repositorios ({repoPage.total})</h2>
 
@@ -184,6 +217,7 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 							class="chip"
 							href="/dashboard/github?filtro=in_stats"
 							aria-current={activeFilter === 'in_stats' ? 'page' : undefined}
+							data-metric-count="in_stats"
 						>
 							En métricas ({repoPage.summary.inLanguageStats})
 						</a>
@@ -247,7 +281,12 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 									</td>
 
 									<td data-label="Métricas">
-										<form method="POST" action="/dashboard/github">
+										<form
+											method="POST"
+											action="/dashboard/github"
+											data-admin-async="github-toggle-stats"
+											data-repo-name={repo.fullName}
+										>
 											<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 											<input type="hidden" name="action" value="toggle_stats" />
 											<input type="hidden" name="repository_id" value={String(repo.id)} />
@@ -281,7 +320,11 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 												</a>
 											)}
 
-											<form method="POST" action="/dashboard/github/sync">
+											<form
+												method="POST"
+												action="/dashboard/github/sync"
+												data-admin-async="github-sync"
+											>
 												<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
 												<input type="hidden" name="scope" value="repository" />
 												<input type="hidden" name="repository_id" value={String(repo.id)} />
@@ -291,6 +334,7 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 													class="btn btn-ghost"
 													type="submit"
 													disabled={!configCheck.configured}
+													data-config-disabled={!configCheck.configured ? '1' : undefined}
 													aria-label={`Sincronizar repositorio ${repo.fullName}`}
 												>
 													<RefreshCw size={16} aria-hidden="true" />
@@ -318,7 +362,7 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 		)}
 	</section>
 
-	<section class="form-stack" aria-labelledby="sync-logs-titulo">
+	<section id="github-logs-section" class="form-stack" aria-labelledby="sync-logs-titulo">
 		<h2 id="sync-logs-titulo">Auditoría reciente ({syncLogs.length})</h2>
 
 		{syncLogs.length === 0 ? (
@@ -384,4 +428,6 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 			</div>
 		)}
 	</section>
+
+	<script src="/admin-actions.js" defer></script>
 </AdminLayout>

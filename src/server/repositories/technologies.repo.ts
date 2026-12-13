@@ -107,7 +107,7 @@ export async function upsertTechnology(
 	);
 }
 
-// Resume lenguajes detectados en repository_languages con su estado is_hidden para /admin/tecnologias.
+// Resume lenguajes detectados en repository_languages con su estado is_hidden para /dashboard/technologies.
 export async function listRepositoryLanguagesSummary(
 	poolOverride?: DbPoolLike,
 ): Promise<RepositoryLanguageSummary[]> {

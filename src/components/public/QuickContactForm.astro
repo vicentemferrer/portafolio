@@ -1,19 +1,25 @@
 ---
 import { Send } from '@lucide/astro';
-import StatusMessages from '../ui/StatusMessages.astro';
+import type { ContactFlashState } from '../../server/contact-flash';
 import { createSignedFormToken } from '../../server/security';
+import StatusMessages from '../ui/StatusMessages.astro';
 
 interface Props {
 	returnTo?: string;
-	sent?: boolean;
-	errorCode?: string | null;
+	flash?: ContactFlashState | null;
 }
 
-const { returnTo = '/', sent = false, errorCode = null } = Astro.props;
+const { returnTo = '/', flash = null } = Astro.props;
+
+const sent = Boolean(flash?.sent);
+const errorCode = flash?.errorCode ?? null;
+const fieldErrors = flash?.fieldErrors ?? {};
+const savedValues = flash?.values;
+const selectedChannel = savedValues?.contact_channel ?? 'whatsapp';
 const formToken = createSignedFormToken();
 
 const ERROR_MESSAGES: Record<string, string> = {
-	datos_invalidos: 'Revisa que tu nombre, dato de contacto y mensaje estén completos y válidos.',
+	datos_invalidos: 'Revisa los campos marcados en rojo antes de volver a enviar.',
 	tiempo_invalido:
 		'Por seguridad, espera unos segundos antes de enviar o recarga la página e inténtalo de nuevo.',
 	limite_envios:
@@ -55,58 +61,115 @@ const errorText = errorCode
 			/>
 		</div>
 
-		<div class="form-field">
+		<div class={fieldErrors.name ? 'form-field has-error' : 'form-field'}>
 			<label for="quick-name">Tu nombre</label>
 			<input
 				id="quick-name"
-				class="input"
+				class={fieldErrors.name ? 'input is-invalid' : 'input'}
 				type="text"
 				name="name"
 				required
 				minlength="2"
 				maxlength="120"
+				pattern=".*\S.*\S.*"
+				title="Ingresa tu nombre (al menos 2 caracteres)."
 				autocomplete="name"
+				value={savedValues?.name ?? ''}
+				aria-invalid={fieldErrors.name ? 'true' : undefined}
+				aria-describedby="quick-name-error"
 				placeholder="Ej: Andrea Muñoz"
 			/>
+			<p
+				id="quick-name-error"
+				class="field-error"
+				role={fieldErrors.name ? 'alert' : undefined}
+			>
+				{fieldErrors.name ?? 'Ingresa tu nombre completo (al menos 2 caracteres).'}
+			</p>
 		</div>
 
 		<div class="contact-channel-grid">
-			<div class="form-field">
+			<div class={fieldErrors.contact_channel ? 'form-field has-error' : 'form-field'}>
 				<label for="quick-channel">¿Cómo te contacto?</label>
-				<select id="quick-channel" class="select" name="contact_channel" required>
-					<option value="whatsapp">WhatsApp</option>
-					<option value="phone">Teléfono</option>
-					<option value="email">Correo electrónico</option>
+				<select
+					id="quick-channel"
+					class={fieldErrors.contact_channel ? 'select is-invalid' : 'select'}
+					name="contact_channel"
+					required
+					aria-invalid={fieldErrors.contact_channel ? 'true' : undefined}
+					aria-describedby="quick-channel-error"
+				>
+					<option value="whatsapp" selected={selectedChannel === 'whatsapp'}>
+						WhatsApp
+					</option>
+					<option value="phone" selected={selectedChannel === 'phone'}>
+						Teléfono
+					</option>
+					<option value="email" selected={selectedChannel === 'email'}>
+						Correo electrónico
+					</option>
 				</select>
+				<p
+					id="quick-channel-error"
+					class="field-error"
+					role={fieldErrors.contact_channel ? 'alert' : undefined}
+				>
+					{fieldErrors.contact_channel ?? 'Selecciona un canal de contacto válido.'}
+				</p>
 			</div>
 
-			<div class="form-field">
-				<label for="quick-info">Tu teléfono o correo</label>
+			<div class={fieldErrors.contact_info ? 'form-field has-error' : 'form-field'}>
+				<label for="quick-info">Teléfono, WhatsApp o correo</label>
 				<input
 					id="quick-info"
-					class="input"
+					class={fieldErrors.contact_info ? 'input is-invalid' : 'input'}
 					type="text"
 					name="contact_info"
 					required
 					minlength="3"
 					maxlength="190"
-					placeholder="Ej: +56 9 1234 5678"
+					pattern=".*\S.*\S.*\S.*"
+					title="Para WhatsApp o teléfono ingresa al menos 7 dígitos; para correo, un formato válido como nombre@correo.cl."
+					value={savedValues?.contact_info ?? ''}
+					aria-invalid={fieldErrors.contact_info ? 'true' : undefined}
+					aria-describedby="quick-info-error"
+					placeholder="Ej: +56 9 1234 5678 o nombre@correo.cl"
 				/>
+				<p
+					id="quick-info-error"
+					class="field-error"
+					role={fieldErrors.contact_info ? 'alert' : undefined}
+				>
+					{fieldErrors.contact_info ??
+						'Ingresa un teléfono, WhatsApp o correo electrónico válido.'}
+				</p>
 			</div>
 		</div>
+		<p class="form-hint">
+			WhatsApp o teléfono: al menos 7 dígitos. Correo: formato válido (ej: nombre@correo.cl).
+		</p>
 
-		<div class="form-field">
+		<div class={fieldErrors.message ? 'form-field has-error' : 'form-field'}>
 			<label for="quick-message">¿Qué necesitas resolver?</label>
 			<textarea
 				id="quick-message"
-				class="textarea"
+				class={fieldErrors.message ? 'textarea is-invalid' : 'textarea'}
 				name="message"
 				rows="3"
 				required
 				minlength="5"
 				maxlength="2500"
+				aria-invalid={fieldErrors.message ? 'true' : undefined}
+				aria-describedby="quick-message-error"
 				placeholder="Cuéntame brevemente tu proyecto o consulta..."
-			></textarea>
+			>{savedValues?.message ?? ''}</textarea>
+			<p
+				id="quick-message-error"
+				class="field-error"
+				role={fieldErrors.message ? 'alert' : undefined}
+			>
+				{fieldErrors.message ?? 'Cuéntame brevemente qué necesitas (mínimo 5 caracteres).'}
+			</p>
 		</div>
 
 		<button class="btn btn-primary" type="submit">

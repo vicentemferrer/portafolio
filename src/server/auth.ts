@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import argon2 from 'argon2';
+import bcrypt from 'bcryptjs';
 import type { DbPoolLike } from './db';
 import {
 	countRecentFailedLoginAttempts,
@@ -51,23 +51,30 @@ function timingSafeEqualHex(aHex: string, bHex: string): boolean {
 	return crypto.timingSafeEqual(bufA, bufB);
 }
 
-// Hashea una contraseña con Argon2id.
+const BCRYPT_ROUNDS = 12;
+const BCRYPT_MAX_BYTES = 72;
+const BCRYPT_HASH_RE = /^\$2[aby]\$(?:0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}$/;
+
+// Hashea una contraseña con bcryptjs (coste 12, límite de 72 bytes UTF-8).
 export async function hashPassword(plain: string): Promise<string> {
-	return argon2.hash(plain, {
-		type: argon2.argon2id,
-		memoryCost: 65536,
-		timeCost: 3,
-		parallelism: 1,
-	});
+	if (Buffer.byteLength(plain, 'utf8') > BCRYPT_MAX_BYTES) {
+		throw new Error('La contraseña no puede superar los 72 bytes.');
+	}
+	return bcrypt.hash(plain, BCRYPT_ROUNDS);
 }
 
-// Verifica contraseña contra hash Argon2id capturando hashes corruptos de forma segura.
+// Verifica contraseña contra hash bcrypt capturando hashes corruptos de forma segura.
 export async function verifyPassword(hash: string, plain: string): Promise<boolean> {
-	if (!hash || !plain) {
+	if (
+		!hash ||
+		!plain ||
+		!BCRYPT_HASH_RE.test(hash) ||
+		Buffer.byteLength(plain, 'utf8') > BCRYPT_MAX_BYTES
+	) {
 		return false;
 	}
 	try {
-		return await argon2.verify(hash, plain);
+		return await bcrypt.compare(plain, hash);
 	} catch {
 		return false;
 	}

@@ -153,7 +153,7 @@ erDiagram
 ## 3. Diccionario por Dominio Funcional
 
 ### A. Administración, Seguridad y Configuración
-1. **`admin_users`**: Cuentas administrativas (creadas únicamente vía CLI `create-admin.mjs`, hash Argon2id).
+1. **`admin_users`**: Cuentas administrativas (creadas únicamente vía CLI `create-admin.mjs`, hash `bcryptjs` coste `12`).
 2. **`login_attempts`** *(Patch v2.1)*: Registro persistente de intentos de login por `ip_hash` y `email` para bloqueo tras 5 fallos.
 3. **`site_settings`**: Clave-valor para identidad y CV (`contact_name`, `contact_title`, `contact_phone`, `contact_whatsapp`, `contact_email`, `contact_location`, `cv_file_path`, `cv_download_name`, `cv_sha256`, `cv_updated_at`).
 

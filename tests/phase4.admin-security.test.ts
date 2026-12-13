@@ -49,16 +49,18 @@ afterAll(async () => {
 	await Database.getInstance().close();
 });
 
-describe('Argon2id, Cookies HMAC-SHA256 e invalidación por rotación (src/server/auth.ts)', () => {
-	it('hashea con Argon2id y valida contraseñas correctamente', async () => {
+describe('bcrypt (bcryptjs), Cookies HMAC-SHA256 e invalidación por rotación (src/server/auth.ts)', () => {
+	it('hashea con bcrypt (coste 12) y valida contraseñas y bordes de 72 bytes correctamente', async () => {
 		const hash = await hashPassword('ClaveSeguraPrueba#2026');
-		expect(hash.startsWith('$argon2id$')).toBe(true);
+		expect(hash).toMatch(/^\$2[aby]\$12\$/);
 		expect(await verifyPassword(hash, 'ClaveSeguraPrueba#2026')).toBe(true);
 		expect(await verifyPassword(hash, 'ClaveIncorrecta')).toBe(false);
+		expect(await verifyPassword('hash-corrupto', 'ClaveSeguraPrueba#2026')).toBe(false);
+		await expect(hashPassword('a'.repeat(73))).rejects.toThrow(/72 bytes/);
 	});
 
 	it('invalida inmediatamente sesiones previas al rotar password_hash', async () => {
-		const currentHash = 'argon2id-hash-v1';
+		const currentHash = 'bcrypt-hash-v1';
 		let activeDbHash = currentHash;
 
 		const mockPool: DbPoolLike = {
@@ -76,7 +78,7 @@ describe('Argon2id, Cookies HMAC-SHA256 e invalidación por rotación (src/serve
 		expect(validSession?.user.email).toBe('admin@ejemplo.cl');
 		expect(validSession?.csrfToken).toMatch(/^[a-f0-9]{64}$/);
 
-		activeDbHash = 'argon2id-hash-v2-rotado';
+		activeDbHash = 'bcrypt-hash-v2-rotado';
 		const invalidatedSession = await resolveAdminSessionFromCookie(token, mockPool);
 		expect(invalidatedSession).toBeNull();
 
@@ -110,7 +112,7 @@ describe('Fuerza bruta persistente en MySQL (login_attempts)', () => {
 	});
 });
 
-describe('Middleware OWASP, Guardia /admin/* y Doble Capa CSRF + Origin (src/middleware.ts)', () => {
+describe('Middleware OWASP, Guardia /dashboard/* y Doble Capa CSRF + Origin (src/middleware.ts)', () => {
 	it('aplica cabeceras OWASP y CSP estricta sin script-src unsafe-inline', () => {
 		const secured = applySecurityHeaders(new Response('ok'));
 		expect(secured.headers.get('X-Frame-Options')).toBe('DENY');
@@ -164,7 +166,7 @@ describe('Middleware OWASP, Guardia /admin/* y Doble Capa CSRF + Origin (src/mid
 	});
 
 	it('redirige 302 sin sesión, bloquea 403 CSRF/Origin y preserva body cuando es válido', async () => {
-		const adminHash = 'argon2id-hash-admin-test';
+		const adminHash = 'bcrypt-hash-admin-test';
 		const mockPool: DbPoolLike = {
 			query: vi.fn(async (sql: string) => {
 				if (sql.includes('FROM admin_users')) {
@@ -323,6 +325,94 @@ describe('Middleware OWASP, Guardia /admin/* y Doble Capa CSRF + Origin (src/mid
 		);
 		expect(validLogout).toBeNull();
 	});
+
+	it('bloquea bypass con barra final, verbos HTTP indebidos (405) y Content-Type inválido (415)', async () => {
+		const adminHash = 'bcrypt-hash-admin-test';
+		const mockPool: DbPoolLike = {
+			query: vi.fn(async (sql: string) => {
+				if (sql.includes('FROM admin_users')) {
+					return [
+						[{ id: 1, email: 'admin@ejemplo.cl', password_hash: adminHash, last_login_at: null }],
+						[],
+					];
+				}
+				return [[{ total: 0 }], []];
+			}) as unknown as DbPoolLike['query'],
+			getConnection: vi.fn(async () => ({}) as DbConnectionLike),
+			end: vi.fn(async () => {}),
+		};
+
+		for (const path of ['/api/contacto/', '/login/']) {
+			const res = await handleAdminProtection(
+				new Request(`http://localhost:4321${path}`, {
+					method: 'POST',
+					headers: {
+						Origin: 'https://evil.example',
+						'Content-Type': 'application/x-www-form-urlencoded',
+					},
+					body: 'name=Evil',
+				}),
+				new URL(`http://localhost:4321${path}`),
+				{},
+				mockPool,
+			);
+			expect(res?.status, `Origin cross-site permitido en ${path}`).toBe(403);
+		}
+
+		const getContacto = await handleAdminProtection(
+			new Request('http://localhost:4321/api/contacto', { method: 'GET' }),
+			new URL('http://localhost:4321/api/contacto'),
+			{},
+			mockPool,
+		);
+		expect(getContacto?.status).toBe(405);
+
+		const badLoginType = await handleAdminProtection(
+			new Request('http://localhost:4321/login', {
+				method: 'POST',
+				headers: {
+					Origin: 'http://localhost:4321',
+					'Content-Type': 'application/json',
+				},
+				body: '{"email":"admin@ejemplo.cl"}',
+			}),
+			new URL('http://localhost:4321/login'),
+			{},
+			mockPool,
+		);
+		expect(badLoginType?.status).toBe(415);
+
+		const { token } = createSessionToken({ id: 1, passwordHash: adminHash });
+		const cookieHeader = `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`;
+
+		const putDash = await handleAdminProtection(
+			new Request('http://localhost:4321/dashboard/projects', {
+				method: 'PUT',
+				headers: { Cookie: cookieHeader, Origin: 'http://localhost:4321' },
+			}),
+			new URL('http://localhost:4321/dashboard/projects'),
+			{},
+			mockPool,
+		);
+		expect(putDash?.status).toBe(405);
+
+		const jsonDashPost = await handleAdminProtection(
+			new Request('http://localhost:4321/dashboard/github', {
+				method: 'POST',
+				headers: {
+					Cookie: cookieHeader,
+					Origin: 'http://localhost:4321',
+					Accept: 'application/json',
+					'Content-Type': 'application/json',
+				},
+				body: '{"action":"toggle_stats"}',
+			}),
+			new URL('http://localhost:4321/dashboard/github'),
+			{},
+			mockPool,
+		);
+		expect(jsonDashPost?.status).toBe(415);
+	});
 });
 
 describe('Media seguro (magic bytes, > 5 MB, WebP sharp y huérfanos)', () => {
@@ -395,9 +485,25 @@ describe('Reglas Zero-JS, tablas responsivas y Tabs estrictos en /login, /logout
 			'src/pages/dashboard/github/index.astro',
 		];
 
+		const interactiveDashboardPages = new Set([
+			'src/pages/dashboard/inquiries.astro',
+			'src/pages/dashboard/settings.astro',
+			'src/pages/dashboard/technologies.astro',
+			'src/pages/dashboard/projects/index.astro',
+			'src/pages/dashboard/github/index.astro',
+		]);
+
 		for (const file of adminPages) {
 			const content = readProjectFile(file);
-			expect(content.toLowerCase(), `Script encontrado en ${file}`).not.toContain('<script');
+			if (interactiveDashboardPages.has(file)) {
+				// Excepción documentada en AGENTS.md: solo script externo CSP 'self' para mejora progresiva.
+				expect(content).toContain('<script src="/admin-actions.js" defer></script>');
+				expect(content.replace('<script src="/admin-actions.js" defer></script>', '').toLowerCase()).not.toContain(
+					'<script',
+				);
+			} else {
+				expect(content.toLowerCase(), `Script encontrado en ${file}`).not.toContain('<script');
+			}
 			if (content.includes('class="admin-table"')) {
 				expect(content, `Falta data-label en ${file}`).toContain('data-label=');
 			}
@@ -410,6 +516,7 @@ describe('Reglas Zero-JS, tablas responsivas y Tabs estrictos en /login, /logout
 			'src/middleware.ts',
 			'src/server/middleware-logic.ts',
 			'src/server/auth.ts',
+			'src/server/http.ts',
 			'src/server/media.ts',
 			'src/server/admin-project-form.ts',
 			'src/server/repositories/admin-users.repo.ts',
@@ -419,6 +526,7 @@ describe('Reglas Zero-JS, tablas responsivas y Tabs estrictos en /login, /logout
 			'src/server/repositories/short-links.repo.ts',
 			'src/server/repositories/projects.repo.ts',
 			'src/styles/admin.css',
+			'public/admin-actions.js',
 			'database/seeds/create-admin.mjs',
 			'tests/phase4.admin-security.test.ts',
 		];

@@ -226,7 +226,7 @@ export async function listContactInquiries(
 	}));
 }
 
-// Actualiza estado y notas internas de una consulta en /admin/consultas.
+// Actualiza estado y notas internas de una consulta en /dashboard/inquiries.
 export async function updateInquiryAdminFields(
 	id: number,
 	status: InquiryStatus,

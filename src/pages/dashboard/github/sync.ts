@@ -1,18 +1,10 @@
 import type { APIRoute } from 'astro';
 import { GitHubConfigError } from '../../../server/github/client';
 import { runGitHubSync } from '../../../server/github/sync-service';
-
-function redirect303(location: string): Response {
-	return new Response(null, {
-		status: 303,
-		headers: {
-			Location: location,
-			'Cache-Control': 'no-store',
-		},
-	});
-}
+import { jsonResponse, redirect303, wantsJsonResponse } from '../../../server/http';
 
 export const POST: APIRoute = async ({ request, locals }) => {
+	const wantsJson = wantsJsonResponse(request);
 	let scope: 'all' | 'repository' = 'all';
 	let repositoryId: number | null = null;
 	let returnPage = 1;
@@ -47,6 +39,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
 			repositoryId = Number.isInteger(parsedRepoId) && parsedRepoId > 0 ? parsedRepoId : null;
 		}
 	} catch {
+		if (wantsJson) {
+			return jsonResponse(
+				{ ok: false, errorCode: 'sync_failed', message: 'Solicitud de sincronización inválida.' },
+				400,
+			);
+		}
 		return redirect303('/dashboard/github?error=sync_failed');
 	}
 
@@ -60,15 +58,55 @@ export const POST: APIRoute = async ({ request, locals }) => {
 		const qs = buildReturnParams();
 
 		if (result.status === 'busy') {
+			if (wantsJson) {
+				return jsonResponse(
+					{
+						ok: false,
+						errorCode: 'sync_busy',
+						message: 'Ya hay una sincronización en curso. Espera unos segundos y vuelve a intentar.',
+					},
+					409,
+				);
+			}
 			qs.set('error', 'sync_busy');
 			return redirect303(`/dashboard/github?${qs.toString()}`);
 		}
 		if (result.status === 'failed') {
+			if (wantsJson) {
+				return jsonResponse(
+					{
+						ok: false,
+						errorCode: 'sync_failed',
+						message: 'La sincronización falló. Revisa el detalle en la auditoría inferior.',
+					},
+					500,
+				);
+			}
 			qs.set('error', 'sync_failed');
 			return redirect303(`/dashboard/github?${qs.toString()}`);
 		}
 
 		const okCode = result.status === 'partial' ? 'sync_partial' : 'sync_ok';
+		const summaryMessage =
+			result.status === 'partial'
+				? `Sincronización completada con advertencias (${result.reposScanned} repos, ${result.projectsUpdated} proyectos, ${result.imagesDownloaded} imágenes WebP).`
+				: `Sincronización completada (${result.reposScanned} repos revisados, ${result.projectsUpdated} proyectos actualizados, ${result.imagesDownloaded} imágenes WebP nuevas).`;
+
+		if (wantsJson) {
+			return jsonResponse(
+				{
+					ok: true,
+					status: result.status,
+					reposScanned: result.reposScanned,
+					projectsUpdated: result.projectsUpdated,
+					imagesDownloaded: result.imagesDownloaded,
+					rateLimitRemaining: result.rateLimitRemaining,
+					message: summaryMessage,
+				},
+				200,
+			);
+		}
+
 		qs.set('ok', okCode);
 		qs.set('repos', String(result.reposScanned));
 		qs.set('projects', String(result.projectsUpdated));
@@ -77,11 +115,32 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	} catch (error) {
 		const qs = buildReturnParams();
 		if (error instanceof GitHubConfigError) {
+			if (wantsJson) {
+				return jsonResponse(
+					{
+						ok: false,
+						errorCode: 'sync_config',
+						message:
+							'Configuración de GitHub App incompleta. Define GITHUB_APP_ID y la llave privada en .env.',
+					},
+					400,
+				);
+			}
 			qs.set('error', 'sync_config');
 			return redirect303(`/dashboard/github?${qs.toString()}`);
 		}
 		const msg = error instanceof Error ? error.message : 'Error desconocido';
 		console.error(`[github/sync] Error ejecutando sincronización: ${msg}`);
+		if (wantsJson) {
+			return jsonResponse(
+				{
+					ok: false,
+					errorCode: 'sync_failed',
+					message: 'La sincronización falló. Revisa el detalle en la auditoría inferior.',
+				},
+				500,
+			);
+		}
 		qs.set('error', 'sync_failed');
 		return redirect303(`/dashboard/github?${qs.toString()}`);
 	}

@@ -255,6 +255,19 @@ describe('Concurrencia GET_LOCK, expiración de timeouts, idempotencia y manual_
 			expect(run3.imagesDownloaded).toBe(0);
 			expect(fetchBlobSpy).not.toHaveBeenCalled();
 
+			// Repos nuevos sincronizados entran excluidos de métricas por defecto (opt-in manual)
+			const repoStatsBefore = await db.query<RowDataPacket[]>(
+				'SELECT include_in_language_stats FROM github_repositories WHERE github_repo_id = ?',
+				[TEST_REPO_ID],
+			);
+			expect(Boolean(repoStatsBefore[0]?.include_in_language_stats)).toBe(false);
+
+			// Si el admin incluye manualmente el repo en métricas, futuras sincronizaciones lo respetan
+			await db.execute(
+				'UPDATE github_repositories SET include_in_language_stats = TRUE WHERE github_repo_id = ?',
+				[TEST_REPO_ID],
+			);
+
 			// Protección editorial: cambiar a manual_override y editar título manualmente
 			await db.execute(
 				`UPDATE projects
@@ -271,6 +284,12 @@ describe('Concurrencia GET_LOCK, expiración de timeouts, idempotencia y manual_
 				storageRoot: tempStorage,
 			});
 			if (run4.syncLogId) createdSyncLogIds.push(run4.syncLogId);
+
+			const repoStatsAfter = await db.query<RowDataPacket[]>(
+				'SELECT include_in_language_stats FROM github_repositories WHERE github_repo_id = ?',
+				[TEST_REPO_ID],
+			);
+			expect(Boolean(repoStatsAfter[0]?.include_in_language_stats)).toBe(true);
 
 			const projRows = await db.query<RowDataPacket[]>(
 				"SELECT title, sync_mode FROM projects WHERE slug = 'proyecto-sync-phase5-demo'",
@@ -329,9 +348,12 @@ describe('Reglas Zero-JS, data-label y Tabs estrictos en Fase 5', () => {
 		expect(filteredDoc.total).toBe(page1.summary.withPortfolioDoc);
 	});
 
-	it('dashboard/github tiene 0 <script>, data-label en tablas y todos los archivos usan Tabs', () => {
+	it('dashboard/github usa solo mejora progresiva externa CSP-safe, data-label en tablas y Tabs', () => {
 		const githubPage = readProjectFile('src/pages/dashboard/github/index.astro');
-		expect(githubPage.toLowerCase()).not.toContain('<script');
+		expect(githubPage).toContain('<script src="/admin-actions.js" defer></script>');
+		expect(
+			githubPage.replace('<script src="/admin-actions.js" defer></script>', '').toLowerCase(),
+		).not.toContain('<script');
 		expect(githubPage).toContain('data-label=');
 
 		const phase5Files = [
@@ -341,6 +363,7 @@ describe('Reglas Zero-JS, data-label y Tabs estrictos en Fase 5', () => {
 			'src/server/github/sync-service.ts',
 			'src/pages/dashboard/github/sync.ts',
 			'src/pages/dashboard/github/index.astro',
+			'public/admin-actions.js',
 			'tests/phase5.github-sync.test.ts',
 		];
 

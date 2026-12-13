@@ -26,7 +26,7 @@ CREATE TABLE site_settings (
 	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
--- Bloqueo persistente contra fuerza bruta en /admin/login (Patch v2.1)
+-- Bloqueo persistente contra fuerza bruta en /login (Patch v2.1)
 CREATE TABLE login_attempts (
 	id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 	email VARCHAR(190) NOT NULL,
@@ -81,7 +81,7 @@ CREATE TABLE github_repositories (
 	has_portfolio_doc BOOLEAN NOT NULL DEFAULT FALSE,
 	portfolio_doc_path VARCHAR(255) NULL,
 	portfolio_doc_sha VARCHAR(40) NULL,
-	include_in_language_stats BOOLEAN NOT NULL DEFAULT TRUE,
+	include_in_language_stats BOOLEAN NOT NULL DEFAULT FALSE,
 	repo_created_at DATETIME NULL,
 	repo_pushed_at DATETIME NULL,
 	last_synced_at DATETIME NULL,

@@ -23,42 +23,53 @@ let errorMessage: string | null = null;
 let emailValue = '';
 
 if (Astro.request.method === 'POST') {
-	const formData = await Astro.request.formData();
-	emailValue = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
-	const password = formData.get('password')?.toString() ?? '';
-	const ipHash = hashClientIp(extractClientIp(Astro.request, Astro.clientAddress));
+	let formData: FormData | null = null;
+	try {
+		formData = await Astro.request.formData();
+	} catch {
+		formData = null;
+	}
 
-	if (await isLoginRateLimited(emailValue, ipHash)) {
-		errorMessage =
-			'Demasiados intentos fallidos. Espera 15 minutos antes de volver a intentarlo.';
-		Astro.response.status = 429;
-	} else if (!emailValue || !password) {
-		errorMessage = 'Ingresa tu correo y contraseña para continuar.';
+	if (!formData) {
+		errorMessage = 'Formato de envío inválido. Inténtalo nuevamente.';
 		Astro.response.status = 400;
 	} else {
-		const admin = await findAdminByEmail(emailValue);
-		const isValid = admin ? await verifyPassword(admin.passwordHash, password) : false;
+		emailValue = (formData.get('email')?.toString() ?? '').trim().toLowerCase();
+		const password = formData.get('password')?.toString() ?? '';
+		const ipHash = hashClientIp(extractClientIp(Astro.request, Astro.clientAddress));
 
-		await recordLoginAttempt(emailValue, ipHash, isValid);
-
-		if (!admin || !isValid) {
-			errorMessage = 'Credenciales inválidas. Verifica tu correo y contraseña.';
-			Astro.response.status = 401;
+		if (await isLoginRateLimited(emailValue, ipHash)) {
+			errorMessage =
+				'Demasiados intentos fallidos. Espera 15 minutos antes de volver a intentarlo.';
+			Astro.response.status = 429;
+		} else if (!emailValue || !password) {
+			errorMessage = 'Ingresa tu correo y contraseña para continuar.';
+			Astro.response.status = 400;
 		} else {
-			await updateAdminLastLogin(admin.id);
-			const { token } = createSessionToken(admin);
-			const isSecure =
-				Astro.url.protocol === 'https:' ||
-				Astro.request.headers.get('x-forwarded-proto') === 'https';
+			const admin = await findAdminByEmail(emailValue);
+			const isValid = admin ? await verifyPassword(admin.passwordHash, password) : false;
 
-			return new Response(null, {
-				status: 303,
-				headers: {
-					Location: '/dashboard',
-					'Set-Cookie': buildSessionCookieHeader(token, isSecure),
-					'Cache-Control': 'no-store',
-				},
-			});
+			await recordLoginAttempt(emailValue, ipHash, isValid);
+
+			if (!admin || !isValid) {
+				errorMessage = 'Credenciales inválidas. Verifica tu correo y contraseña.';
+				Astro.response.status = 401;
+			} else {
+				await updateAdminLastLogin(admin.id);
+				const { token } = createSessionToken(admin);
+				const isSecure =
+					Astro.url.protocol === 'https:' ||
+					Astro.request.headers.get('x-forwarded-proto') === 'https';
+
+				return new Response(null, {
+					status: 303,
+					headers: {
+						Location: '/dashboard',
+						'Set-Cookie': buildSessionCookieHeader(token, isSecure),
+						'Cache-Control': 'no-store',
+					},
+				});
+			}
 		}
 	}
 }

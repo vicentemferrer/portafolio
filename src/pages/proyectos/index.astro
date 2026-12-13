@@ -2,6 +2,7 @@
 import { RotateCcw } from '@lucide/astro';
 import ProjectCard from '../../components/public/ProjectCard.astro';
 import PublicLayout from '../../layouts/PublicLayout.astro';
+import { toSafeHexColor } from '../../server/http';
 import {
 	getPublishedFilterOptions,
 	getPublishedProjects,
@@ -39,7 +40,6 @@ if (rawTech) {
 	const matchedTech = filterOptions.technologies.find((item) => item.slug === rawTech);
 	activeLabels.push(`Tecnología: ${matchedTech ? matchedTech.name : rawTech}`);
 }
-const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : null);
 ---
 
 <PublicLayout
@@ -85,7 +85,7 @@ const toSafeHex = (hex: string | null) => (hex && /^#[0-9A-Fa-f]{6}$/.test(hex) 
 
 					{filterOptions.technologies.map((tech) => {
 						const isActive = rawTech === tech.slug;
-						const colorHex = toSafeHex(tech.colorHex);
+						const colorHex = toSafeHexColor(tech.colorHex);
 						return (
 							<li>
 								<a

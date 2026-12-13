@@ -591,3 +591,24 @@
 		color: var(--text-secondary);
 	}
 }
+
+@keyframes admin-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.is-spinning svg {
+	animation: admin-spin 0.85s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.is-spinning svg {
+		animation: none;
+	}
+}
+
+.admin-shell button[aria-busy="true"] {
+	opacity: 0.72;
+	cursor: wait;
+}

@@ -11,6 +11,10 @@ import { serveShortRedirect } from '../src/pages/go/[slug]';
 import { serveContactVCard } from '../src/pages/go/contacto';
 import { serveCvFile } from '../src/pages/go/cv';
 import { serveMediaFile } from '../src/pages/media/[...path]';
+import {
+	CONTACT_FLASH_COOKIE_NAME,
+	parseContactFlashFromCookieHeader,
+} from '../src/server/contact-flash';
 import { Database, type DbConnectionLike, type DbPoolLike } from '../src/server/db';
 import { sendInquiryWebhookAlert } from '../src/server/repositories/inquiries.repo';
 import { DEFAULT_SITE_SETTINGS, type SiteSettings } from '../src/server/repositories/settings.repo';
@@ -120,7 +124,9 @@ describe('POST /api/contacto (Anti-spam, PRG 303, rate-limit y webhook)', () => 
 		});
 
 		expect(res.status).toBe(303);
-		expect(res.headers.get('Location')).toBe('/cotizar?enviado=1');
+		expect(res.headers.get('Location')).toBe('/gracias');
+		const flash = parseContactFlashFromCookieHeader(res.headers.get('Set-Cookie'), '/gracias');
+		expect(flash?.sent).toBe(true);
 		expect(querySpy).not.toHaveBeenCalled();
 	});
 
@@ -146,7 +152,10 @@ describe('POST /api/contacto (Anti-spam, PRG 303, rate-limit y webhook)', () => 
 			nowMs,
 		});
 		expect(tooFastRes.status).toBe(303);
-		expect(tooFastRes.headers.get('Location')).toBe('/?error=tiempo_invalido');
+		expect(tooFastRes.headers.get('Location')).toBe('/#contacto');
+		expect(
+			parseContactFlashFromCookieHeader(tooFastRes.headers.get('Set-Cookie'), '/')?.errorCode,
+		).toBe('tiempo_invalido');
 
 		const tamperedReq = buildContactRequest({
 			return_to: '/cotizar',
@@ -162,7 +171,13 @@ describe('POST /api/contacto (Anti-spam, PRG 303, rate-limit y webhook)', () => 
 			nowMs,
 		});
 		expect(tamperedRes.status).toBe(303);
-		expect(tamperedRes.headers.get('Location')).toBe('/cotizar?error=tiempo_invalido');
+		expect(tamperedRes.headers.get('Location')).toBe('/cotizar');
+		const tamperedFlash = parseContactFlashFromCookieHeader(
+			tamperedRes.headers.get('Set-Cookie'),
+			'/cotizar',
+		);
+		expect(tamperedFlash?.errorCode).toBe('tiempo_invalido');
+		expect(tamperedFlash?.values?.name).toBe('Firma Adulterada');
 
 		const rateLimitedReq = buildContactRequest({
 			return_to: '/cotizar',
@@ -178,7 +193,60 @@ describe('POST /api/contacto (Anti-spam, PRG 303, rate-limit y webhook)', () => 
 			nowMs,
 		});
 		expect(rateLimitedRes.status).toBe(303);
-		expect(rateLimitedRes.headers.get('Location')).toBe('/cotizar?error=limite_envios');
+		expect(rateLimitedRes.headers.get('Location')).toBe('/cotizar');
+		expect(
+			parseContactFlashFromCookieHeader(rateLimitedRes.headers.get('Set-Cookie'), '/cotizar')
+				?.errorCode,
+		).toBe('limite_envios');
+	});
+
+	it('devuelve errores detallados por campo en cookie flash firmada preservando valores y rechazando manipulación', async () => {
+		const nowMs = 1_700_000_030_000;
+		const badEmailReq = buildContactRequest({
+			return_to: '/cotizar',
+			form_token: createSignedFormToken(nowMs - 5000),
+			website_url: '',
+			project_types: ['Sitio web / Aplicación web'],
+			name: 'A',
+			contact_channel: 'email',
+			contact_info: 'no-es-correo',
+			message: 'Hola',
+		});
+		const badEmailRes = await processContactRequest(badEmailReq, '198.51.100.15', { nowMs });
+		expect(badEmailRes.status).toBe(303);
+		expect(badEmailRes.headers.get('Location')).toBe('/cotizar');
+		const setCookie = badEmailRes.headers.get('Set-Cookie') ?? '';
+		expect(setCookie).toContain(`${CONTACT_FLASH_COOKIE_NAME}=`);
+		const flash = parseContactFlashFromCookieHeader(setCookie, '/cotizar');
+		expect(flash?.errorCode).toBe('datos_invalidos');
+		expect(flash?.fieldErrors?.name).toContain('al menos 2 caracteres');
+		expect(flash?.fieldErrors?.contact_info).toContain('correo electrónico');
+		expect(flash?.fieldErrors?.message).toContain('mínimo 5 caracteres');
+		expect(flash?.values?.contact_info).toBe('no-es-correo');
+		expect(flash?.values?.project_types).toEqual(['Sitio web / Aplicación web']);
+
+		// Cookie manipulada debe descartarse
+		expect(
+			parseContactFlashFromCookieHeader(`${CONTACT_FLASH_COOKIE_NAME}=tampered.${'f'.repeat(64)}`),
+		).toBeNull();
+
+		// Teléfono sin suficientes dígitos también marca contact_info
+		const badPhoneReq = buildContactRequest({
+			return_to: '/',
+			form_token: createSignedFormToken(nowMs - 5000),
+			website_url: '',
+			name: 'Carlos Rojas',
+			contact_channel: 'whatsapp',
+			contact_info: 'hola',
+			message: 'Necesito ayuda con un sistema web.',
+		});
+		const badPhoneRes = await processContactRequest(badPhoneReq, '198.51.100.16', { nowMs });
+		expect(badPhoneRes.headers.get('Location')).toBe('/#contacto');
+		const phoneFlash = parseContactFlashFromCookieHeader(
+			badPhoneRes.headers.get('Set-Cookie'),
+			'/',
+		);
+		expect(phoneFlash?.fieldErrors?.contact_info).toContain('7 dígitos');
 	});
 
 	it('persiste consulta válida en MySQL 8.4.3, responde PRG 303 y tolera fallo de webhook', async () => {
@@ -209,7 +277,13 @@ describe('POST /api/contacto (Anti-spam, PRG 303, rate-limit y webhook)', () => 
 			});
 
 			expect(res.status).toBe(303);
-			expect(res.headers.get('Location')).toBe('/cotizar?enviado=1');
+			expect(res.headers.get('Location')).toBe('/gracias');
+			const sentFlash = parseContactFlashFromCookieHeader(
+				res.headers.get('Set-Cookie'),
+				'/gracias',
+			);
+			expect(sentFlash?.sent).toBe(true);
+			expect(sentFlash?.senderName).toBe('Lucía Prueba Fase 3');
 
 			const rows = await db.query<RowDataPacket[]>(
 				'SELECT id, name, contact_channel, contact_info FROM contact_inquiries WHERE ip_hash = ?',
@@ -377,6 +451,7 @@ describe('Módulo /go/* (302, CV PDF, vCard .vcf y tarjeta digital)', () => {
 		const phase3Files = [
 			'src/server/db.ts',
 			'src/server/security.ts',
+			'src/server/contact-flash.ts',
 			'src/server/repositories/inquiries.repo.ts',
 			'src/server/repositories/short-links.repo.ts',
 			'src/pages/api/contacto.ts',
@@ -387,6 +462,7 @@ describe('Módulo /go/* (302, CV PDF, vCard .vcf y tarjeta digital)', () => {
 			'src/pages/go/[slug].ts',
 			'src/components/public/QuickContactForm.astro',
 			'src/pages/cotizar.astro',
+			'src/pages/gracias.astro',
 			'database/seeds/dev-seed.mjs',
 			'tests/phase3.contact-media-go.test.ts',
 		];

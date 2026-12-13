@@ -10,6 +10,11 @@ import ProjectCard from '../components/public/ProjectCard.astro';
 import QuickContactForm from '../components/public/QuickContactForm.astro';
 import SocialIcon from '../components/ui/SocialIcon.astro';
 import PublicLayout from '../layouts/PublicLayout.astro';
+import {
+	clearContactFlashCookieHeader,
+	isSecureRequest,
+	parseContactFlashFromCookieHeader,
+} from '../server/contact-flash';
 import { getFeaturedProjects } from '../server/repositories/projects.repo';
 import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
 
@@ -26,8 +31,14 @@ const whatsappUrl = buildWhatsAppUrl(
 	settings.contactWhatsapp,
 	'Hola Vicente, vi tu portafolio y me gustaría conversar sobre un proyecto.',
 );
-const sent = Astro.url.searchParams.get('enviado') === '1';
-const errorCode = Astro.url.searchParams.get('error');
+const contactFlash = parseContactFlashFromCookieHeader(Astro.request.headers.get('cookie'), '/');
+if (contactFlash) {
+	Astro.response.headers.append(
+		'Set-Cookie',
+		clearContactFlashCookieHeader(isSecureRequest(Astro.request)),
+	);
+	Astro.response.headers.set('Cache-Control', 'no-store');
+}
 ---
 
 <PublicLayout
@@ -185,7 +196,7 @@ const errorCode = Astro.url.searchParams.get('error');
 			</div>
 
 			<div>
-				<QuickContactForm returnTo="/" sent={sent} errorCode={errorCode} />
+				<QuickContactForm returnTo="/" flash={contactFlash} />
 			</div>
 		</div>
 	</section>

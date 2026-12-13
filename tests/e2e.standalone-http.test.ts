@@ -208,6 +208,7 @@ describe('E2E HTTP real sobre build standalone (dist/server/entry.mjs)', () => {
 			{ path: '/proyectos', expectedStatus: 200 },
 			{ path: '/sobre-mi', expectedStatus: 200 },
 			{ path: '/cotizar', expectedStatus: 200 },
+			{ path: '/gracias', expectedStatus: 200 },
 			{ path: '/go/tarjeta', expectedStatus: 200 },
 			{ path: '/login', expectedStatus: 200 },
 			{ path: '/ruta-inexistente-e2e', expectedStatus: 404 },
@@ -297,7 +298,7 @@ describe('E2E HTTP real sobre build standalone (dist/server/entry.mjs)', () => {
 		expect(dashHtml.toLowerCase()).not.toContain('<script');
 		const csrfToken = extractCsrfToken(dashHtml);
 
-		// 3. Origen malicioso bloqueado -> 403
+		// 3. Origen malicioso, trailing-slash, verbo indebido y Content-Type inválido bloqueados
 		const evilRes = await fetch(`${baseUrl}/dashboard/projects`, {
 			method: 'POST',
 			headers: {
@@ -309,6 +310,40 @@ describe('E2E HTTP real sobre build standalone (dist/server/entry.mjs)', () => {
 			redirect: 'manual',
 		});
 		expect(evilRes.status).toBe(403);
+
+		for (const trailingEp of ['/api/contacto/', '/login/', '/logout/']) {
+			const trailRes = await fetch(`${baseUrl}${trailingEp}`, {
+				method: 'POST',
+				headers: {
+					Cookie: cookie,
+					Origin: 'https://evil.example',
+					'Content-Type': 'application/x-www-form-urlencoded',
+				},
+				body: new URLSearchParams({ csrf_token: csrfToken }),
+				redirect: 'manual',
+			});
+			expect(trailRes.status, `Bypass cross-origin en ${trailingEp}`).toBe(403);
+		}
+
+		const putVerbRes = await fetch(`${baseUrl}/dashboard/projects`, {
+			method: 'PUT',
+			headers: { Cookie: cookie, Origin: baseUrl },
+			redirect: 'manual',
+		});
+		expect(putVerbRes.status).toBe(405);
+
+		const jsonBodyRes = await fetch(`${baseUrl}/dashboard/github`, {
+			method: 'POST',
+			headers: {
+				Cookie: cookie,
+				Origin: baseUrl,
+				Accept: 'application/json',
+				'Content-Type': 'application/json',
+			},
+			body: '{"action":"toggle_stats"}',
+			redirect: 'manual',
+		});
+		expect(jsonBodyRes.status).toBe(415);
 
 		// 4. Crear proyecto desde /dashboard/projects/new
 		const newProjRes = await fetch(`${baseUrl}/dashboard/projects/new`, {
@@ -459,7 +494,42 @@ describe('E2E HTTP real sobre build standalone (dist/server/entry.mjs)', () => {
 			`/dashboard/projects/${createdProjectId}?ok=media_del`,
 		);
 
-		// 9. Flujo completo contacto on-site -> bandeja /dashboard/inquiries
+		// 9. Flujo completo contacto on-site (error por campo sin querystring -> envío válido -> bandeja /dashboard/inquiries)
+		const badContactRes = await fetch(`${baseUrl}/api/contacto`, {
+			method: 'POST',
+			headers: {
+				Origin: baseUrl,
+				'Content-Type': 'application/x-www-form-urlencoded',
+			},
+			body: new URLSearchParams({
+				return_to: '/cotizar',
+				form_token: createSignedFormToken(Date.now() - 5000),
+				website_url: '',
+				project_types: 'App Móvil',
+				name: TEST_INQUIRY_NAME,
+				contact_channel: 'email',
+				contact_info: 'no-es-correo',
+				message: 'abc',
+			}),
+			redirect: 'manual',
+		});
+		expect(badContactRes.status).toBe(303);
+		expect(badContactRes.headers.get('location')).toBe('/cotizar');
+		const badFlashCookie = (badContactRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+		expect(badFlashCookie).toContain('vf_contact_flash=');
+
+		const cotizarWithErrorRes = await fetch(`${baseUrl}/cotizar`, {
+			headers: { Cookie: badFlashCookie },
+		});
+		expect(cotizarWithErrorRes.status).toBe(200);
+		expect(cotizarWithErrorRes.headers.get('set-cookie') ?? '').toContain('Max-Age=0');
+		const cotizarWithErrorHtml = await cotizarWithErrorRes.text();
+		expect(cotizarWithErrorHtml).toContain('aria-invalid="true"');
+		expect(cotizarWithErrorHtml).toContain('is-invalid');
+		expect(cotizarWithErrorHtml).toContain('Elegiste correo electrónico');
+		expect(cotizarWithErrorHtml).toContain('Cuéntame brevemente qué necesitas');
+		expect(cotizarWithErrorHtml).toContain(`value="${TEST_INQUIRY_NAME}"`);
+
 		const contactRes = await fetch(`${baseUrl}/api/contacto`, {
 			method: 'POST',
 			headers: {
@@ -479,7 +549,20 @@ describe('E2E HTTP real sobre build standalone (dist/server/entry.mjs)', () => {
 			redirect: 'manual',
 		});
 		expect(contactRes.status).toBe(303);
-		expect(contactRes.headers.get('location')).toBe('/cotizar?enviado=1');
+		expect(contactRes.headers.get('location')).toBe('/gracias');
+		const sentFlashCookie = (contactRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+		expect(sentFlashCookie).toContain('vf_contact_flash=');
+
+		const graciasRes = await fetch(`${baseUrl}/gracias`, {
+			headers: { Cookie: sentFlashCookie },
+		});
+		expect(graciasRes.status).toBe(200);
+		expect(graciasRes.headers.get('set-cookie') ?? '').toContain('Max-Age=0');
+		const graciasHtml = await graciasRes.text();
+		expect(graciasHtml).toContain('¡Gracias por escribirme');
+		expect(graciasHtml).toContain('te contactaré a la brevedad');
+		expect(graciasHtml).toContain('href="/"');
+		expect(graciasHtml).toContain('href="/proyectos"');
 
 		const inqHtml = await (
 			await fetch(`${baseUrl}/dashboard/inquiries`, { headers: { Cookie: cookie } })
@@ -584,11 +667,88 @@ describe('E2E HTTP real sobre build standalone (dist/server/entry.mjs)', () => {
 		expect(techRes.status).toBe(303);
 		expect(techRes.headers.get('location')).toBe('/dashboard/technologies?ok=tech');
 
+		const projectQuickJsonRes = await fetch(`${baseUrl}/dashboard/projects`, {
+			method: 'POST',
+			headers: {
+				Cookie: cookie,
+				Origin: baseUrl,
+				Accept: 'application/json',
+				'Content-Type': 'application/x-www-form-urlencoded',
+			},
+			body: new URLSearchParams({
+				csrf_token: csrfToken,
+				action: 'set_order',
+				id: String(createdProjectId),
+				display_order: '95',
+			}),
+			redirect: 'manual',
+		});
+		expect(projectQuickJsonRes.status).toBe(200);
+		const projectQuickJson = (await projectQuickJsonRes.json()) as {
+			ok: boolean;
+			message: string;
+		};
+		expect(projectQuickJson.ok).toBe(true);
+		expect(projectQuickJson.message).toContain('Orden');
+
 		const githubPage2 = await fetch(`${baseUrl}/dashboard/github?page=2&filtro=all`, {
 			headers: { Cookie: cookie },
 		});
 		expect(githubPage2.status).toBe(200);
-		expect(await githubPage2.text()).toContain('Repositorios GitHub');
+		const githubPage2Html = await githubPage2.text();
+		expect(githubPage2Html).toContain('Repositorios GitHub');
+		expect(githubPage2Html).toContain('src="/admin-actions.js"');
+
+		// 11b. Toggle métricas por fetch JSON sin redirección 303 ni querystring
+		const repoToggleMatch =
+			/name="action"\s+value="toggle_stats"[\s\S]{0,400}?name="repository_id"\s+value="(\d+)"[\s\S]{0,400}?name="next_val"\s+value="([01])"/.exec(
+				githubPage2Html,
+			);
+		if (repoToggleMatch?.[1] && repoToggleMatch?.[2]) {
+			const repoId = repoToggleMatch[1];
+			const nextVal = repoToggleMatch[2];
+			const toggleRes = await fetch(`${baseUrl}/dashboard/github`, {
+				method: 'POST',
+				headers: {
+					Cookie: cookie,
+					Origin: baseUrl,
+					Accept: 'application/json',
+					'Content-Type': 'application/x-www-form-urlencoded',
+				},
+				body: new URLSearchParams({
+					csrf_token: csrfToken,
+					action: 'toggle_stats',
+					repository_id: repoId,
+					next_val: nextVal,
+				}),
+				redirect: 'manual',
+			});
+			expect(toggleRes.status).toBe(200);
+			const toggleJson = (await toggleRes.json()) as {
+				ok: boolean;
+				includeInLanguageStats: boolean;
+			};
+			expect(toggleJson.ok).toBe(true);
+			expect(toggleJson.includeInLanguageStats).toBe(nextVal === '1');
+
+			// Restaurar valor original
+			await fetch(`${baseUrl}/dashboard/github`, {
+				method: 'POST',
+				headers: {
+					Cookie: cookie,
+					Origin: baseUrl,
+					Accept: 'application/json',
+					'Content-Type': 'application/x-www-form-urlencoded',
+				},
+				body: new URLSearchParams({
+					csrf_token: csrfToken,
+					action: 'toggle_stats',
+					repository_id: repoId,
+					next_val: nextVal === '1' ? '0' : '1',
+				}),
+				redirect: 'manual',
+			});
+		}
 
 		// 12. Logout real e invalidación de acceso
 		const logoutRes = await fetch(`${baseUrl}/logout`, {

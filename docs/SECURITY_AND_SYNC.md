@@ -35,7 +35,7 @@
 > **Sin estado en memoria de Node:** Ni las sesiones ni los bloqueos de fuerza bruta pueden guardarse en memoria RAM (en hosting cPanel/Passenger los procesos se reinician frecuentemente).
 
 - **Alta de administradores:** Sin ruta pública de registro; creación exclusiva vía CLI (`database/seeds/create-admin.mjs`).
-- **Hashing de contraseñas:** **Argon2id**.
+- **Hashing de contraseñas:** **`bcryptjs`** (coste `12`, JS puro sin dependencias nativas ni `node-gyp`, límite explícito de 72 bytes UTF-8).
 - **Sesión `/dashboard/*`:** Cookie firmada **HMAC-SHA256** (`HttpOnly`, `Secure` en producción o proxy HTTPS, `SameSite=Lax`) que incluye `user_id`, fecha de expiración y una huella parcial de `password_hash` para invalidar automáticamente todas las sesiones activas al rotar la contraseña (alternativa documentada: tabla `admin_sessions`).
 - **Bloqueo por fuerza bruta:** Registro persistente en tabla `login_attempts` (bloqueo temporal tras **5 intentos fallidos** por `ip_hash` o `email`). Mensajes de error genéricos sin enumeración de usuarios.
 - **Protección CSRF (doble capa):** Todo formulario `POST` en `/dashboard/*` y `/logout` incluye y valida un token CSRF vinculado a la sesión activa, además de verificar dinámicamente `Origin` / `Host` / `x-forwarded-proto` / `Sec-Fetch-Site` (también aplicado a `POST /login` y `POST /api/contacto`).

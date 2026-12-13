@@ -6,6 +6,7 @@ import {
 	verifySameOrigin,
 } from './auth';
 import type { DbPoolLike } from './db';
+import { jsonResponse, wantsJsonResponse } from './http';
 import { countNewInquiries } from './repositories/inquiries.repo';
 
 const STRICT_CSP = [
@@ -49,7 +50,39 @@ function forbiddenResponse(message: string): Response {
 	});
 }
 
-// Evalúa sesión admin, doble capa CSRF + Origin/Host y contador de consultas nuevas.
+function methodNotAllowedResponse(allow: string): Response {
+	return new Response('Método HTTP no permitido.', {
+		status: 405,
+		headers: {
+			Allow: allow,
+			'Content-Type': 'text/plain; charset=utf-8',
+			'Cache-Control': 'no-store',
+		},
+	});
+}
+
+function isFormContentType(request: Request): boolean {
+	const contentType = request.headers.get('content-type')?.trim().toLowerCase() ?? '';
+	return (
+		contentType.startsWith('application/x-www-form-urlencoded') ||
+		contentType.startsWith('multipart/form-data')
+	);
+}
+
+function unsupportedMediaTypeResponse(request: Request): Response {
+	if (wantsJsonResponse(request)) {
+		return jsonResponse({ ok: false, message: 'Formato de solicitud no soportado.' }, 415);
+	}
+	return new Response('Formato de solicitud no soportado.', {
+		status: 415,
+		headers: {
+			'Content-Type': 'text/plain; charset=utf-8',
+			'Cache-Control': 'no-store',
+		},
+	});
+}
+
+// Evalúa sesión admin, normalización de ruta, verbos HTTP, Content-Type y doble capa CSRF + Origin/Host.
 export async function handleAdminProtection(
 	request: Request,
 	url: URL,
@@ -68,25 +101,37 @@ export async function handleAdminProtection(
 	locals.csrfToken = session ? session.csrfToken : '';
 	locals.newInquiriesCount = 0;
 
-	const pathname = url.pathname;
-	if (pathname === '/api/contacto') {
-		if (request.method === 'POST' && !verifySameOrigin(request, url)) {
+	const normalizedPath = (url.pathname.replace(/\/+$/, '') || '/').toLowerCase();
+
+	if (normalizedPath === '/api/contacto') {
+		if (request.method !== 'POST') {
+			return methodNotAllowedResponse('POST');
+		}
+		if (!verifySameOrigin(request, url)) {
 			return forbiddenResponse('Origen de petición no permitido.');
 		}
 		return null;
 	}
 
-	if (pathname === '/login') {
-		if (request.method === 'POST' && !verifySameOrigin(request, url)) {
-			return forbiddenResponse('Origen de petición no permitido.');
+	if (normalizedPath === '/login') {
+		if (request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'POST') {
+			return methodNotAllowedResponse('GET, HEAD, POST');
+		}
+		if (request.method === 'POST') {
+			if (!verifySameOrigin(request, url)) {
+				return forbiddenResponse('Origen de petición no permitido.');
+			}
+			if (!isFormContentType(request)) {
+				return unsupportedMediaTypeResponse(request);
+			}
 		}
 		return null;
 	}
 
 	const isProtectedRoute =
-		pathname === '/logout' ||
-		pathname === '/dashboard' ||
-		pathname.startsWith('/dashboard/');
+		normalizedPath === '/logout' ||
+		normalizedPath === '/dashboard' ||
+		normalizedPath.startsWith('/dashboard/');
 	if (!isProtectedRoute) {
 		return null;
 	}
@@ -101,9 +146,21 @@ export async function handleAdminProtection(
 		});
 	}
 
+	if (normalizedPath === '/logout') {
+		if (request.method !== 'POST') {
+			return methodNotAllowedResponse('POST');
+		}
+	} else if (request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'POST') {
+		return methodNotAllowedResponse('GET, HEAD, POST');
+	}
+
 	if (request.method === 'POST') {
 		if (!verifySameOrigin(request, url)) {
 			return forbiddenResponse('Origen de petición no permitido.');
+		}
+
+		if (normalizedPath !== '/logout' && !isFormContentType(request)) {
+			return unsupportedMediaTypeResponse(request);
 		}
 
 		let providedCsrf = request.headers.get('x-csrf-token')?.trim() ?? '';

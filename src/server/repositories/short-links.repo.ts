@@ -90,7 +90,7 @@ export async function incrementShortLinkClicksBySlug(
 	);
 }
 
-// Lista todos los short_links ordenados para gestión en /admin/configuracion.
+// Lista todos los short_links ordenados para gestión en /dashboard/settings.
 export async function listAllShortLinks(poolOverride?: DbPoolLike): Promise<ShortLinkRecord[]> {
 	const rows = await Database.getInstance().query<ShortLinkRow[]>(
 		`SELECT id, slug, kind, target_url, file_path, label, clicks, is_active

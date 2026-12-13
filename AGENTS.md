@@ -101,7 +101,7 @@
 *(Arquitectura y vectores de prueba en [docs/SECURITY_AND_SYNC.md](./docs/SECURITY_AND_SYNC.md).)*
 
 - **Cabeceras HTTP (`src/middleware.ts`):** `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` restrictiva y `CSP` estricta sin `script-src 'unsafe-inline'` en el sitio público.
-- **Auth Admin (`src/server/auth.ts`):** Alta solo vía CLI (`database/seeds/create-admin.mjs`), **Argon2id**, cookie firmada HMAC-SHA256 con huella parcial de `password_hash` (o tabla `admin_sessions`), y bloqueo persistente en `login_attempts` tras 5 fallos (sin enumeración de usuarios).
+- **Auth Admin (`src/server/auth.ts`):** Alta solo vía CLI (`database/seeds/create-admin.mjs`), **`bcryptjs`** (coste `12`, JS puro sin compilación nativa), cookie firmada HMAC-SHA256 con huella parcial de `password_hash` (o tabla `admin_sessions`), y bloqueo persistente en `login_attempts` tras 5 fallos (sin enumeración de usuarios).
 - **CSRF:** Token ligado a sesión en todo `POST` de `/dashboard/*` y `/logout` + validación dinámica `Origin` / `Host` / `x-forwarded-proto` / `Sec-Fetch-Site`.
 - **Anti-Spam (`POST /api/contacto`):** Honeypot `.sr-only` (`website_url`), timestamp firmado (`2–3 s`) y rate-limit persistente por `ip_hash`.
 - **Sanitización y Media:** Lista blanca estricta para `content_md`; validación por *magic bytes* para imágenes (`<= 5 MB` → WebP sin EXIF vía `sharp`) y CV PDF (`%PDF-`).
@@ -207,7 +207,7 @@ Modificar estos archivos exige revisión estricta y pruebas adversariales comple
 - `database/schema.sql` (14 tablas, FKs, índices y restricciones `UNIQUE`)
 - `src/middleware.ts` (guardia `/dashboard/*`, `/logout`, sesión y cabeceras OWASP)
 - `src/server/db.ts` (pool MySQL2, transacciones `ROLLBACK` y `GET_LOCK`)
-- `src/server/auth.ts` (Argon2id, cookie HMAC-SHA256, CSRF y `login_attempts`)
+- `src/server/auth.ts` (`bcryptjs` coste `12`, cookie HMAC-SHA256, CSRF y `login_attempts`)
 - `src/server/security.ts` (sanitizador Markdown, honeypot, timestamp firmado e `ip_hash`)
 - `src/server/media.ts` (*magic bytes*, WebP `sharp` y limpieza de huérfanos)
 - `src/server/repositories/projects.repo.ts` (transacción anti-bucles `slug` y filtros)

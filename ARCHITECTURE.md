@@ -43,7 +43,7 @@ Portafolio profesional y plataforma de cotizaciones de **Vicente Ferrer (`vicent
 | **Tipado** | TypeScript | `astro/tsconfigs/strict` |
 | **Base de Datos** | MySQL | `8.4.3` local vía Laragon (BD `portafolio`) · prod MySQL `8.0+` / MariaDB `10.4+` |
 | **Persistencia (Fase 1)** | `mysql2/promise` | Consultas parametrizadas, transacciones `ROLLBACK` y `GET_LOCK` |
-| **Media y Seguridad (Fases 3–4)** | `sharp`, Argon2id, Markdown sanitizer | Validación *magic bytes*, WebP `<= 5 MB`, cookies HMAC-SHA256 |
+| **Media y Seguridad (Fases 3–4)** | `sharp`, `bcryptjs`, Markdown sanitizer | Validación *magic bytes*, WebP `<= 5 MB`, cookies HMAC-SHA256 |
 | **GitHub Sync (Hito 2)** | `@octokit/app` | JWT RS256, REST + GraphQL `nodes(ids:)` |
 
 ---
@@ -92,7 +92,7 @@ portfolio/
 │   └── ROADMAP.md                      # Plan en 2 Hitos, ADRs v2.1 y hallazgos iniciales
 ├── database/
 │   ├── schema.sql                      # Esquema SQL definitivo (14 tablas)
-│   └── seeds/                          # create-admin.mjs (Argon2id) y dev-seed.mjs (limpio)
+│   └── seeds/                          # create-admin.mjs (bcryptjs) y dev-seed.mjs (limpio)
 ├── storage/                            # Persistente externo (ignorado en Git)
 │   ├── media/projects/                 # Imágenes WebP
 │   └── documents/                      # PDF activo del CV

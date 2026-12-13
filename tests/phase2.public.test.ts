@@ -494,7 +494,7 @@ describe('Respaldo automático de portadas SVG (src/server/project-cover.ts)', (
 	});
 });
 
-describe('Reglas Zero-JS, WCAG, Cian Pizarra, ADR y Tabs de Fase 2', () => {
+describe('Reglas Zero-JS, WCAG, Identidad VF, ADR y Tabs de Fase 2', () => {
 	it('todas las vistas y componentes públicos contienen 0 <script> tags', () => {
 		const publicFiles = [
 			'src/layouts/PublicLayout.astro',
@@ -511,6 +511,7 @@ describe('Reglas Zero-JS, WCAG, Cian Pizarra, ADR y Tabs de Fase 2', () => {
 			'src/pages/proyectos/[slug].astro',
 			'src/pages/sobre-mi.astro',
 			'src/pages/cotizar.astro',
+			'src/pages/gracias.astro',
 			'src/pages/404.astro',
 			'src/pages/500.astro',
 		];
@@ -544,7 +545,7 @@ describe('Reglas Zero-JS, WCAG, Cian Pizarra, ADR y Tabs de Fase 2', () => {
 		}
 	});
 
-	it('CSS y SVGs mantienen paleta Cian Pizarra sin #000000 ni #FFFFFF y todos los archivos usan Tabs', () => {
+	it('CSS y SVGs mantienen paleta Identidad VF sin #000000 ni #FFFFFF y todos los archivos usan Tabs', () => {
 		const colorFiles = [
 			'src/styles/tokens.css',
 			'src/styles/base.css',
@@ -585,6 +586,7 @@ describe('Reglas Zero-JS, WCAG, Cian Pizarra, ADR y Tabs de Fase 2', () => {
 			'src/pages/proyectos/[slug].astro',
 			'src/pages/sobre-mi.astro',
 			'src/pages/cotizar.astro',
+			'src/pages/gracias.astro',
 			'src/pages/404.astro',
 			'src/pages/500.astro',
 			'database/seeds/dev-seed.mjs',

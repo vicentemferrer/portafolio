@@ -635,17 +635,6 @@ export interface AdminProjectDetail extends ProjectDetail {
 	rawRepoUrl: string | null;
 }
 
-export interface AdminRepositoryPreview {
-	id: number;
-	fullName: string;
-	primaryLanguage: string | null;
-	isPrivate: boolean;
-	isArchived: boolean;
-	hasPortfolioDoc: boolean;
-	includeInLanguageStats: boolean;
-	lastSyncedAt: Date | null;
-}
-
 interface AdminProjectRow extends ProjectRow {
 	sync_mode: ProjectSyncMode;
 }
@@ -662,18 +651,7 @@ interface AdminSyncLogRow extends RowDataPacket {
 	projects_updated: number;
 }
 
-interface AdminRepoPreviewRow extends RowDataPacket {
-	id: number;
-	full_name: string;
-	primary_language: string | null;
-	is_private: number | boolean;
-	is_archived: number | boolean;
-	has_portfolio_doc: number | boolean;
-	include_in_language_stats: number | boolean;
-	last_synced_at: Date | null;
-}
-
-// Obtiene métricas KPI agregadas para /admin.
+// Obtiene métricas KPI agregadas para /dashboard.
 export async function getAdminDashboardStats(
 	poolOverride?: DbPoolLike,
 ): Promise<AdminDashboardStats> {
@@ -725,7 +703,7 @@ export async function getAdminDashboardStats(
 	};
 }
 
-// Lista todos los proyectos (publicados y borradores) para /admin/proyectos.
+// Lista todos los proyectos (publicados y borradores) para /dashboard/projects.
 export async function listAdminProjects(
 	poolOverride?: DbPoolLike,
 ): Promise<AdminProjectListItem[]> {
@@ -1028,28 +1006,4 @@ export async function deleteProjectMediaItem(
 		]);
 		return filePath;
 	}, poolOverride);
-}
-
-export async function listAdminRepositoriesPreview(
-	poolOverride?: DbPoolLike,
-): Promise<AdminRepositoryPreview[]> {
-	const rows = await Database.getInstance().query<AdminRepoPreviewRow[]>(
-		`SELECT id, full_name, primary_language, is_private, is_archived,
-			has_portfolio_doc, include_in_language_stats, last_synced_at
-		FROM github_repositories
-		ORDER BY last_synced_at DESC, full_name ASC`,
-		[],
-		poolOverride,
-	);
-
-	return rows.map((row) => ({
-		id: Number(row.id),
-		fullName: row.full_name,
-		primaryLanguage: row.primary_language,
-		isPrivate: Boolean(row.is_private),
-		isArchived: Boolean(row.is_archived),
-		hasPortfolioDoc: Boolean(row.has_portfolio_doc),
-		includeInLanguageStats: Boolean(row.include_in_language_stats),
-		lastSyncedAt: row.last_synced_at,
-	}));
 }
