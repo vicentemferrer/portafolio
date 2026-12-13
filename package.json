@@ -25,7 +25,7 @@
 		"astro-icon": "^1.2.0",
 		"bcryptjs": "^3.0.3",
 		"marked": "^18.4.0",
-		"mysql2": "^3.26.1",
+		"mysql2": "^3.26.6",
 		"sanitize-html": "^2.18.2",
 		"sharp": "^0.35.6",
 		"yaml": "^2.9.1"
