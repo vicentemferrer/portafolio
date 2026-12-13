@@ -4,14 +4,14 @@ import {
 	getActiveShortLinkBySlug,
 	incrementShortLinkClicks,
 } from '../../server/repositories/short-links.repo';
-import { isSafeHttpUrl } from '../../server/security';
+import { isSafeShortLinkTarget } from '../../server/security';
 
 export async function serveShortRedirect(
 	rawSlug: string,
 	poolOverride?: DbPoolLike,
 ): Promise<Response> {
 	const link = await getActiveShortLinkBySlug(rawSlug, poolOverride);
-	if (!link || link.kind !== 'redirect' || !link.targetUrl || !isSafeHttpUrl(link.targetUrl)) {
+	if (!link || link.kind !== 'redirect' || !link.targetUrl || !isSafeShortLinkTarget(link.targetUrl)) {
 		return new Response('Enlace corto no encontrado.', {
 			status: 404,
 			headers: {

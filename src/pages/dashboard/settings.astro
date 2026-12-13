@@ -304,6 +304,9 @@ const KIND_LABELS: Record<string, string> = {
 
 		<section class="card" aria-labelledby="shortlinks-titulo">
 			<h2 id="shortlinks-titulo">Enlaces cortos (/go/*)</h2>
+			<p class="form-hint" style="margin-bottom: 1rem;">
+				Las rutas del sistema <code>/go/cv</code>, <code>/go/contacto</code> y <code>/go/tarjeta</code> ya están integradas en la tabla inferior (con contador de clics y estado activo/inactivo). Usa este formulario para redirecciones externas o alias personalizados (por ejemplo, <code>/go/mi-cv</code> → <code>/go/cv</code>).
+			</p>
 			<form
 				class="form-stack"
 				method="POST"
@@ -343,14 +346,14 @@ const KIND_LABELS: Record<string, string> = {
 				</div>
 
 				<div class="form-field">
-					<label for="link-url">URL destino (https://...)</label>
+					<label for="link-url">URL destino (https://... o ruta interna /go/cv)</label>
 					<input
 						id="link-url"
 						class="input"
-						type="url"
+						type="text"
 						name="target_url"
 						required
-						placeholder="https://github.com/..."
+						placeholder="https://github.com/... o /go/tarjeta"
 					/>
 				</div>
 
@@ -379,7 +382,9 @@ const KIND_LABELS: Record<string, string> = {
 						{shortLinks.map((link) => (
 							<tr>
 								<th scope="row" data-label="Slug">
-									<code>/go/{link.slug}</code>
+									<a href={`/go/${link.slug}`} target="_blank" rel="noopener noreferrer">
+										<code>/go/{link.slug}</code>
+									</a>
 									<div class="form-hint">{link.label}</div>
 								</th>
 								<td data-label="Tipo">

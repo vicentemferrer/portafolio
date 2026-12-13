@@ -293,6 +293,21 @@ export function isSafeHttpUrl(rawUrl: string): boolean {
 	}
 }
 
+// Valida destino seguro de short link: HTTP/HTTPS o ruta relativa interna sin protocol-relative ni control chars.
+export function isSafeShortLinkTarget(rawUrl: string): boolean {
+	const trimmed = rawUrl.trim();
+	if (!trimmed || trimmed.length > 500) {
+		return false;
+	}
+	if (isSafeHttpUrl(trimmed)) {
+		return true;
+	}
+	if (/[\u0000-\u001F\u007F]/.test(trimmed)) {
+		return false;
+	}
+	return /^\/(?!\/)[^\s\\<>"]*$/.test(trimmed);
+}
+
 // Escapa valores para vCard 3.0 conforme a RFC 6350.
 export function escapeVCardValue(value: string): string {
 	return value

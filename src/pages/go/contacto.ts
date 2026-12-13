@@ -1,7 +1,10 @@
 import type { APIRoute } from 'astro';
 import type { DbPoolLike } from '../../server/db';
 import { getSiteSettingsSafe, type SiteSettings } from '../../server/repositories/settings.repo';
-import { incrementShortLinkClicksBySlug } from '../../server/repositories/short-links.repo';
+import {
+	incrementShortLinkClicksBySlug,
+	isSystemShortLinkDisabled,
+} from '../../server/repositories/short-links.repo';
 import { escapeVCardValue, getServerEnv } from '../../server/security';
 
 export interface ContactVCardDeps {
@@ -12,6 +15,20 @@ export interface ContactVCardDeps {
 
 // Genera vCard 3.0 al vuelo desde site_settings para guardar contacto con un toque.
 export async function serveContactVCard(deps: ContactVCardDeps = {}): Promise<Response> {
+	try {
+		if (await isSystemShortLinkDisabled('contacto', deps.poolOverride)) {
+			return new Response('Tarjeta de contacto desactivada temporalmente.', {
+				status: 404,
+				headers: {
+					'Content-Type': 'text/plain; charset=utf-8',
+					'Cache-Control': 'no-store',
+				},
+			});
+		}
+	} catch {
+		// No degradar si la consulta de estado opcional falla.
+	}
+
 	const settings = deps.settingsOverride ?? (await getSiteSettingsSafe(deps.poolOverride));
 	const siteUrl = (deps.siteUrl ?? getServerEnv('SITE_URL') ?? '').trim();
 

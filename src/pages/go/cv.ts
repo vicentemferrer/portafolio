@@ -3,7 +3,10 @@ import fs from 'node:fs/promises';
 import type { APIRoute } from 'astro';
 import type { DbPoolLike } from '../../server/db';
 import { getSiteSettingsSafe, type SiteSettings } from '../../server/repositories/settings.repo';
-import { incrementShortLinkClicksBySlug } from '../../server/repositories/short-links.repo';
+import {
+	incrementShortLinkClicksBySlug,
+	isSystemShortLinkDisabled,
+} from '../../server/repositories/short-links.repo';
 import {
 	getStorageDir,
 	hasPdfMagicBytes,
@@ -33,6 +36,20 @@ export async function serveCvFile(
 	url: URL,
 	deps: CvRouteDeps = {},
 ): Promise<Response> {
+	try {
+		if (await isSystemShortLinkDisabled('cv', deps.poolOverride)) {
+			return new Response('Currículum desactivado temporalmente.', {
+				status: 404,
+				headers: {
+					'Content-Type': 'text/plain; charset=utf-8',
+					'Cache-Control': 'no-store',
+				},
+			});
+		}
+	} catch {
+		// No degradar si la consulta de estado opcional falla.
+	}
+
 	const settings = deps.settingsOverride ?? (await getSiteSettingsSafe(deps.poolOverride));
 	if (!settings.cvFilePath) {
 		return new Response('No hay un currículum PDF configurado todavía.', {

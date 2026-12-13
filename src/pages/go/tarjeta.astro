@@ -4,7 +4,27 @@ import BrandLogo from '../../components/ui/BrandLogo.astro';
 import SocialIcon from '../../components/ui/SocialIcon.astro';
 import MinimalCardLayout from '../../layouts/MinimalCardLayout.astro';
 import { buildWhatsAppUrl, getSiteSettingsSafe } from '../../server/repositories/settings.repo';
-import { incrementShortLinkClicksBySlug } from '../../server/repositories/short-links.repo';
+import {
+	incrementShortLinkClicksBySlug,
+	isSystemShortLinkDisabled,
+} from '../../server/repositories/short-links.repo';
+
+let isCardDisabled = false;
+try {
+	isCardDisabled = await isSystemShortLinkDisabled('tarjeta');
+} catch {
+	// No degradar la tarjeta digital si falla la verificación de estado.
+}
+
+if (isCardDisabled) {
+	return new Response('Tarjeta digital desactivada temporalmente.', {
+		status: 404,
+		headers: {
+			'Content-Type': 'text/plain; charset=utf-8',
+			'Cache-Control': 'no-store',
+		},
+	});
+}
 
 const settings = await getSiteSettingsSafe();
 try {

@@ -1,8 +1,19 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { Database, type DbPoolLike } from '../db';
-import { isSafeHttpUrl } from '../security';
+import { isSafeShortLinkTarget } from '../security';
 
 export type ShortLinkKind = 'redirect' | 'file' | 'vcard' | 'contact_card';
+
+const SYSTEM_SHORT_LINKS: ReadonlyArray<{
+	slug: 'cv' | 'contacto' | 'tarjeta';
+	kind: Exclude<ShortLinkKind, 'redirect'>;
+	label: string;
+}> = [
+	{ slug: 'cv', kind: 'file', label: 'Currículum en PDF' },
+	{ slug: 'contacto', kind: 'vcard', label: 'Tarjeta vCard (.vcf)' },
+	{ slug: 'tarjeta', kind: 'contact_card', label: 'Tarjeta digital QR' },
+];
+const RESERVED_SYSTEM_SLUGS = new Set<string>(SYSTEM_SHORT_LINKS.map((item) => item.slug));
 
 export interface ShortLinkRecord {
 	id: number;
@@ -74,6 +85,37 @@ export async function incrementShortLinkClicks(
 	);
 }
 
+// Garantiza de forma idempotente que existan las rutas reservadas del sistema en short_links.
+export async function ensureSystemShortLinks(poolOverride?: DbPoolLike): Promise<void> {
+	await Database.getInstance().execute(
+		`INSERT IGNORE INTO short_links (slug, kind, target_url, label, is_active)
+		VALUES
+			('cv', 'file', NULL, 'Currículum en PDF', TRUE),
+			('contacto', 'vcard', NULL, 'Tarjeta vCard (.vcf)', TRUE),
+			('tarjeta', 'contact_card', NULL, 'Tarjeta digital QR', TRUE)`,
+		[],
+		poolOverride,
+	);
+}
+
+// Indica si una ruta reservada del sistema (/go/cv, /go/contacto, /go/tarjeta) fue desactivada explícitamente.
+export async function isSystemShortLinkDisabled(
+	rawSlug: string,
+	poolOverride?: DbPoolLike,
+): Promise<boolean> {
+	const slug = rawSlug.trim().toLowerCase();
+	if (!slug) {
+		return false;
+	}
+	const rows = await Database.getInstance().query<Array<RowDataPacket & { is_active: number | boolean }>>(
+		'SELECT is_active FROM short_links WHERE slug = ? LIMIT 1',
+		[slug],
+		poolOverride,
+	);
+	const row = rows[0];
+	return Boolean(row) && !Boolean(row.is_active);
+}
+
 // Incrementa de forma segura el contador de clics por slug activo (/go/cv, /go/contacto, /go/tarjeta).
 export async function incrementShortLinkClicksBySlug(
 	rawSlug: string,
@@ -83,15 +125,28 @@ export async function incrementShortLinkClicksBySlug(
 	if (!slug) {
 		return;
 	}
-	await Database.getInstance().execute(
+	const result = await Database.getInstance().execute(
 		'UPDATE short_links SET clicks = clicks + 1 WHERE slug = ? AND is_active = TRUE',
 		[slug],
 		poolOverride,
 	);
+	if (
+		RESERVED_SYSTEM_SLUGS.has(slug) &&
+		typeof result?.affectedRows === 'number' &&
+		result.affectedRows === 0
+	) {
+		await ensureSystemShortLinks(poolOverride);
+		await Database.getInstance().execute(
+			'UPDATE short_links SET clicks = clicks + 1 WHERE slug = ? AND is_active = TRUE',
+			[slug],
+			poolOverride,
+		);
+	}
 }
 
 // Lista todos los short_links ordenados para gestión en /dashboard/settings.
 export async function listAllShortLinks(poolOverride?: DbPoolLike): Promise<ShortLinkRecord[]> {
+	await ensureSystemShortLinks(poolOverride);
 	const rows = await Database.getInstance().query<ShortLinkRow[]>(
 		`SELECT id, slug, kind, target_url, file_path, label, clicks, is_active
 		FROM short_links
@@ -112,7 +167,7 @@ export async function listAllShortLinks(poolOverride?: DbPoolLike): Promise<Shor
 	}));
 }
 
-// Crea o actualiza un enlace corto de redirección validando URL HTTP/HTTPS segura.
+// Crea o actualiza un enlace corto de redirección validando URL HTTP/HTTPS o ruta interna segura.
 export async function upsertRedirectShortLink(
 	input: { slug: string; targetUrl: string; label: string },
 	poolOverride?: DbPoolLike,
@@ -126,15 +181,21 @@ export async function upsertRedirectShortLink(
 	const targetUrl = input.targetUrl.trim().slice(0, 500);
 	const label = input.label.trim().slice(0, 120);
 
-	const RESERVED_SLUGS = new Set(['cv', 'contacto', 'tarjeta']);
-	if (!slug || RESERVED_SLUGS.has(slug)) {
-		throw new Error('Slug inválido o reservado del sistema.');
+	if (!slug) {
+		throw new Error('El slug del enlace no es válido.');
+	}
+	if (RESERVED_SYSTEM_SLUGS.has(slug)) {
+		throw new Error(
+			`El slug "/go/${slug}" está reservado por el sistema y ya aparece en la tabla inferior. Úsalo directamente o crea un alias con otro slug apuntando a /go/${slug}.`,
+		);
 	}
 	if (!label) {
 		throw new Error('La etiqueta del enlace es obligatoria.');
 	}
-	if (!isSafeHttpUrl(targetUrl)) {
-		throw new Error('La URL destino debe comenzar con http:// o https://.');
+	if (!isSafeShortLinkTarget(targetUrl)) {
+		throw new Error(
+			'La URL destino debe comenzar con http://, https:// o una ruta interna como /go/cv.',
+		);
 	}
 
 	await Database.getInstance().execute(

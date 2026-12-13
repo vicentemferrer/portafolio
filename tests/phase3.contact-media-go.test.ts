@@ -19,8 +19,13 @@ import { Database, type DbConnectionLike, type DbPoolLike } from '../src/server/
 import { sendInquiryWebhookAlert } from '../src/server/repositories/inquiries.repo';
 import { DEFAULT_SITE_SETTINGS, type SiteSettings } from '../src/server/repositories/settings.repo';
 import {
+	listAllShortLinks,
+	upsertRedirectShortLink,
+} from '../src/server/repositories/short-links.repo';
+import {
 	createSignedFormToken,
 	hashClientIp,
+	isSafeShortLinkTarget,
 	resolveSafeStoragePath,
 } from '../src/server/security';
 
@@ -340,6 +345,45 @@ describe('Módulo /go/* (302, CV PDF, vCard .vcf y tarjeta digital)', () => {
 				initialClicks,
 				'github',
 			]);
+		}
+	});
+
+	it('auto-provisiona rutas del sistema, rechaza sobrescribirlas y permite alias hacia rutas internas seguras', async () => {
+		expect(isSafeShortLinkTarget('https://example.com')).toBe(true);
+		expect(isSafeShortLinkTarget('/go/cv')).toBe(true);
+		expect(isSafeShortLinkTarget('/go/tarjeta')).toBe(true);
+		expect(isSafeShortLinkTarget('/cotizar')).toBe(true);
+		expect(isSafeShortLinkTarget('//evil.com')).toBe(false);
+		expect(isSafeShortLinkTarget('/\\evil.com')).toBe(false);
+		expect(isSafeShortLinkTarget('javascript:alert(1)')).toBe(false);
+		expect(isSafeShortLinkTarget('data:text/html,x')).toBe(false);
+		expect(isSafeShortLinkTarget('relative-without-slash')).toBe(false);
+
+		const links = await listAllShortLinks();
+		const slugs = links.map((l) => l.slug);
+		expect(slugs).toEqual(expect.arrayContaining(['cv', 'contacto', 'tarjeta']));
+
+		await expect(
+			upsertRedirectShortLink({
+				slug: 'cv',
+				targetUrl: 'https://example.com/cv',
+				label: 'Intento reservado',
+			}),
+		).rejects.toThrow(/reservado/);
+
+		const db = Database.getInstance();
+		const aliasSlug = 'alias-tarjeta-test';
+		try {
+			await upsertRedirectShortLink({
+				slug: aliasSlug,
+				targetUrl: '/go/tarjeta',
+				label: 'Alias Tarjeta Test',
+			});
+			const res = await serveShortRedirect(aliasSlug);
+			expect(res.status).toBe(302);
+			expect(res.headers.get('Location')).toBe('/go/tarjeta');
+		} finally {
+			await db.execute('DELETE FROM short_links WHERE slug = ?', [aliasSlug]);
 		}
 	});
 
