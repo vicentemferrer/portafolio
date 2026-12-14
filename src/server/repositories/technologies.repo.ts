@@ -84,30 +84,66 @@ export async function upsertTechnology(
 	}
 
 	const db = Database.getInstance();
-	if (input.id && input.id > 0) {
+	let techId = input.id && input.id > 0 ? input.id : 0;
+
+	if (techId > 0) {
 		await db.execute(
 			`UPDATE technologies
 			SET name = ?, slug = ?, kind = ?, color_hex = ?
 			WHERE id = ?`,
-			[name, slug, kind, colorHex, input.id],
+			[name, slug, kind, colorHex, techId],
 			poolOverride,
 		);
-		return;
+	} else {
+		await db.execute(
+			`INSERT INTO technologies (name, slug, kind, color_hex)
+			VALUES (?, ?, ?, ?)
+			ON DUPLICATE KEY UPDATE
+				name = VALUES(name),
+				kind = VALUES(kind),
+				color_hex = VALUES(color_hex)`,
+			[name, slug, kind, colorHex],
+			poolOverride,
+		);
+
+		const idRows = await db.query<(RowDataPacket & { id: number })[]>(
+			'SELECT id FROM technologies WHERE slug = ? OR LOWER(name) = LOWER(?) LIMIT 1',
+			[slug, name],
+			poolOverride,
+		);
+		techId = idRows[0]?.id ? Number(idRows[0].id) : 0;
 	}
 
-	await db.execute(
-		`INSERT INTO technologies (name, slug, kind, color_hex)
-		VALUES (?, ?, ?, ?)
-		ON DUPLICATE KEY UPDATE
-			name = VALUES(name),
-			kind = VALUES(kind),
-			color_hex = VALUES(color_hex)`,
-		[name, slug, kind, colorHex],
-		poolOverride,
-	);
+	if (techId > 0) {
+		// Vincula retroactivamente lenguajes ya detectados sin obligar a re-sincronizar.
+		await db.execute(
+			`UPDATE repository_languages
+			SET technology_id = ?
+			WHERE technology_id IS NULL
+				AND (LOWER(language) = LOWER(?) OR LOWER(language) = LOWER(?))`,
+			[techId, name, slug],
+			poolOverride,
+		);
+	}
 }
 
-// Resume lenguajes detectados en repository_languages con su estado is_hidden para /dashboard/technologies.
+// Elimina una tecnología del catálogo (CASCADE en project_technologies, SET NULL en repository_languages).
+export async function deleteTechnology(
+	id: number,
+	poolOverride?: DbPoolLike,
+): Promise<boolean> {
+	if (!Number.isInteger(id) || id <= 0) {
+		return false;
+	}
+	const res = await Database.getInstance().execute(
+		'DELETE FROM technologies WHERE id = ?',
+		[id],
+		poolOverride,
+	);
+	return Number(res.affectedRows ?? 0) > 0;
+}
+
+// Resume lenguajes detectados solo en repositorios activos e incluidos en métricas (/sobre-mi).
 export async function listRepositoryLanguagesSummary(
 	poolOverride?: DbPoolLike,
 ): Promise<RepositoryLanguageSummary[]> {
@@ -120,7 +156,12 @@ export async function listRepositoryLanguagesSummary(
 			SUM(rl.bytes) AS total_bytes,
 			MAX(rl.is_hidden) AS is_hidden
 		FROM repository_languages rl
+		JOIN github_repositories r ON r.id = rl.repository_id
 		LEFT JOIN technologies t ON t.id = rl.technology_id
+		WHERE r.include_in_language_stats = TRUE
+			AND r.is_archived = FALSE
+			AND r.is_accessible = TRUE
+			AND rl.bytes > 0
 		GROUP BY rl.language
 		ORDER BY total_bytes DESC, rl.language ASC`,
 		[],

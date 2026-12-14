@@ -56,6 +56,11 @@ export interface GitHubBlobFile {
 export interface GitHubClientLike {
 	listInstallations(): Promise<GitHubInstallationInfo[]>;
 	listInstallationRepositories(githubInstallationId: number): Promise<GitHubRestRepoInfo[]>;
+	getInstallationRepository?(
+		githubInstallationId: number,
+		owner: string,
+		repo: string,
+	): Promise<GitHubRestRepoInfo | null>;
 	fetchRepositoriesGraphQL(
 		githubInstallationId: number,
 		nodeIds: string[],
@@ -80,14 +85,14 @@ query PortfolioSyncBatch($nodeIds: [ID!]!) {
 			latestRelease {
 				tagName
 			}
-			repositoryTopics(first: 15) {
+			repositoryTopics(first: 10) {
 				nodes {
 					topic {
 						name
 					}
 				}
 			}
-			languages(first: 20, orderBy: { field: SIZE, direction: DESC }) {
+			languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
 				edges {
 					size
 					node {
@@ -265,6 +270,46 @@ export async function createGitHubAppClient(): Promise<GitHubClientLike> {
 			}
 
 			return repos;
+		},
+
+		async getInstallationRepository(
+			githubInstallationId: number,
+			owner: string,
+			repo: string,
+		): Promise<GitHubRestRepoInfo | null> {
+			const octokit = await app.getInstallationOctokit(githubInstallationId);
+			try {
+				const res = await octokit.request('GET /repos/{owner}/{repo}', {
+					owner,
+					repo,
+				});
+				const data = res.data;
+				if (!data.node_id || !data.owner?.login) {
+					return null;
+				}
+				return {
+					githubRepoId: Number(data.id),
+					githubNodeId: data.node_id,
+					owner: data.owner.login,
+					name: data.name,
+					fullName: data.full_name,
+					description: data.description ?? null,
+					homepageUrl: data.homepage ?? null,
+					htmlUrl: data.html_url,
+					defaultBranch: data.default_branch || 'main',
+					isPrivate: Boolean(data.private),
+					isArchived: Boolean(data.archived),
+					primaryLanguage: data.language ?? null,
+					repoCreatedAt: data.created_at ? new Date(data.created_at) : null,
+					repoPushedAt: data.pushed_at ? new Date(data.pushed_at) : null,
+				};
+			} catch (error) {
+				const status = (error as { status?: number })?.status;
+				if (status === 404 || status === 403) {
+					return null;
+				}
+				throw error;
+			}
 		},
 
 		async fetchRepositoriesGraphQL(

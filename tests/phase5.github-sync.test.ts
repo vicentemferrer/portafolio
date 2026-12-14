@@ -13,6 +13,11 @@ import {
 	expireStaleSyncLogs,
 	listGithubRepositoriesAdminPaginated,
 } from '../src/server/repositories/github.repo';
+import {
+	deleteTechnology,
+	listRepositoryLanguagesSummary,
+	upsertTechnology,
+} from '../src/server/repositories/technologies.repo';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -137,12 +142,13 @@ describe('Concurrencia GET_LOCK, expiración de timeouts, idempotencia y manual_
 		}
 	});
 
-	it('aplica tope de 5 imágenes en sync global, incrementalidad por SHA y respeta manual_override', async () => {
+	it('sincroniza catálogo liviano en global (sin archivados) y detalle completo incremental por repositorio', async () => {
 		const db = Database.getInstance();
 		const tempStorage = await fs.mkdtemp(path.join(os.tmpdir(), 'portfolio-sync-test-'));
 
 		const TEST_INST_ID = 99009901;
 		const TEST_REPO_ID = 99009902;
+		const TEST_ARCHIVED_REPO_ID = 99009903;
 		const TEST_NODE_ID = 'R_kgDOTestPhase5';
 		const TEST_FULL_NAME = 'vicentemferrer-test/sync-phase5-demo';
 
@@ -161,6 +167,8 @@ describe('Concurrencia GET_LOCK, expiración de timeouts, idempotencia y manual_
 				'tagline: Demo de sincronización incremental GitHub App.',
 				'category: Automatizaciones',
 				'published: true',
+				'technologies:',
+				'  - Astro',
 				'gallery:',
 				...galleryLines,
 				'---',
@@ -168,10 +176,53 @@ describe('Concurrencia GET_LOCK, expiración de timeouts, idempotencia y manual_
 				'Sincronizado desde repositorio.',
 			].join('\n');
 
+		const activeRepoInfo = {
+			githubRepoId: TEST_REPO_ID,
+			githubNodeId: TEST_NODE_ID,
+			owner: 'vicentemferrer-test',
+			name: 'sync-phase5-demo',
+			fullName: TEST_FULL_NAME,
+			description: 'Repo de prueba Fase 5',
+			homepageUrl: 'https://demo-phase5.example',
+			htmlUrl: 'https://github.com/vicentemferrer-test/sync-phase5-demo',
+			defaultBranch: 'main',
+			isPrivate: false,
+			isArchived: false,
+			primaryLanguage: 'TypeScript',
+			repoCreatedAt: new Date('2026-01-01T00:00:00Z'),
+			repoPushedAt: new Date('2026-12-01T00:00:00Z'),
+		};
+
+		const archivedRepoInfo = {
+			...activeRepoInfo,
+			githubRepoId: TEST_ARCHIVED_REPO_ID,
+			githubNodeId: 'R_kgDOTestPhase5Archived',
+			name: 'sync-phase5-archived',
+			fullName: 'vicentemferrer-test/sync-phase5-archived',
+			isArchived: true,
+		};
+
 		const fetchBlobSpy = vi.fn(async (_instId, _owner, _repo, _branch, filePath: string) => ({
 			oid: `blob-sha-${filePath}`,
 			buffer: ONE_BY_ONE_PNG,
 		}));
+		const graphqlSpy = vi.fn(async () => ({
+			rateLimitRemaining: 4950,
+			reposByNodeId: new Map([
+				[
+					TEST_NODE_ID,
+					{
+						nodeId: TEST_NODE_ID,
+						latestVersion: 'v1.2.0',
+						topics: ['topic-basura-phase5', 'astro'],
+						languages: [{ name: 'LangPhase5Unico', bytes: 12000, color: '#3178C6' }],
+						rootPortfolioDoc: { oid: docOid, text: buildDocText() },
+						githubPortfolioDoc: { oid: 'sha-ignored', text: '---\ntitle: Ignorado\n---' },
+					},
+				],
+			]),
+		}));
+		const getRepoSpy = vi.fn(async () => activeRepoInfo);
 
 		const mockClient: GitHubClientLike = {
 			listInstallations: vi.fn(async () => [
@@ -181,47 +232,16 @@ describe('Concurrencia GET_LOCK, expiración de timeouts, idempotencia y manual_
 					accountType: 'User' as const,
 				},
 			]),
-			listInstallationRepositories: vi.fn(async () => [
-				{
-					githubRepoId: TEST_REPO_ID,
-					githubNodeId: TEST_NODE_ID,
-					owner: 'vicentemferrer-test',
-					name: 'sync-phase5-demo',
-					fullName: TEST_FULL_NAME,
-					description: 'Repo de prueba Fase 5',
-					homepageUrl: 'https://demo-phase5.example',
-					htmlUrl: 'https://github.com/vicentemferrer-test/sync-phase5-demo',
-					defaultBranch: 'main',
-					isPrivate: false,
-					isArchived: false,
-					primaryLanguage: 'TypeScript',
-					repoCreatedAt: new Date('2026-01-01T00:00:00Z'),
-					repoPushedAt: new Date('2026-12-01T00:00:00Z'),
-				},
-			]),
-			fetchRepositoriesGraphQL: vi.fn(async () => ({
-				rateLimitRemaining: 4950,
-				reposByNodeId: new Map([
-					[
-						TEST_NODE_ID,
-						{
-							nodeId: TEST_NODE_ID,
-							latestVersion: 'v1.2.0',
-							topics: ['typescript', 'astro'],
-							languages: [{ name: 'TypeScript', bytes: 12000, color: '#3178C6' }],
-							rootPortfolioDoc: { oid: docOid, text: buildDocText() },
-							githubPortfolioDoc: { oid: 'sha-ignored', text: '---\ntitle: Ignorado\n---' },
-						},
-					],
-				]),
-			})),
+			listInstallationRepositories: vi.fn(async () => [activeRepoInfo, archivedRepoInfo]),
+			getInstallationRepository: getRepoSpy,
+			fetchRepositoriesGraphQL: graphqlSpy,
 			fetchRepoFileBlob: fetchBlobSpy,
 		};
 
 		const createdSyncLogIds: number[] = [];
 
 		try {
-			// Corrida 1: 7 imágenes en galería -> tope estricto de 5 en sync global
+			// Corrida 1: Sync global liviano -> solo catálogo de repos activos (excluye archivados, 0 GraphQL, 0 imágenes)
 			const run1 = await runGitHubSync({
 				scope: 'all',
 				client: mockClient,
@@ -231,23 +251,55 @@ describe('Concurrencia GET_LOCK, expiración de timeouts, idempotencia y manual_
 
 			expect(run1.status).toBe('success');
 			expect(run1.reposScanned).toBe(1);
-			expect(run1.projectsUpdated).toBe(1);
-			expect(run1.imagesDownloaded).toBe(5);
-			expect(run1.rateLimitRemaining).toBe(4950);
+			expect(run1.projectsUpdated).toBe(0);
+			expect(run1.imagesDownloaded).toBe(0);
+			expect(graphqlSpy).not.toHaveBeenCalled();
 
-			// Corrida 2: descarga solo las 2 faltantes (incremental por SHA)
+			const archivedRows = await db.query<RowDataPacket[]>(
+				'SELECT id FROM github_repositories WHERE github_repo_id = ?',
+				[TEST_ARCHIVED_REPO_ID],
+			);
+			expect(archivedRows).toHaveLength(0);
+
+			const repoRows = await db.query<RowDataPacket[]>(
+				'SELECT id, include_in_language_stats FROM github_repositories WHERE github_repo_id = ?',
+				[TEST_REPO_ID],
+			);
+			expect(repoRows).toHaveLength(1);
+			const repoDbId = Number(repoRows[0].id);
+			expect(Boolean(repoRows[0].include_in_language_stats)).toBe(false);
+
+			// Corrida 2: Sync individual -> GraphQL directo, crea proyecto, descarga galería completa y no contamina technologies con topics
 			const run2 = await runGitHubSync({
-				scope: 'all',
+				scope: 'repository',
+				repositoryId: repoDbId,
 				client: mockClient,
 				storageRoot: tempStorage,
 			});
 			if (run2.syncLogId) createdSyncLogIds.push(run2.syncLogId);
-			expect(run2.imagesDownloaded).toBe(2);
 
-			// Corrida 3: 0 descargas (100% idempotente)
+			expect(run2.status).toBe('success');
+			expect(run2.reposScanned).toBe(1);
+			expect(run2.projectsUpdated).toBe(1);
+			expect(run2.imagesDownloaded).toBe(7);
+			expect(run2.rateLimitRemaining).toBe(4950);
+			expect(getRepoSpy).toHaveBeenCalledTimes(1);
+			expect(graphqlSpy).toHaveBeenCalledTimes(1);
+
+			const bogusTopicRows = await db.query<RowDataPacket[]>(
+				"SELECT id FROM technologies WHERE slug = 'topic-basura-phase5'",
+			);
+			expect(bogusTopicRows).toHaveLength(0);
+
+			// Mientras include_in_language_stats = FALSE, sus lenguajes no ensucian /dashboard/technologies
+			const langsBeforeInclude = await listRepositoryLanguagesSummary();
+			expect(langsBeforeInclude.some((l) => l.language === 'LangPhase5Unico')).toBe(false);
+
+			// Corrida 3: Re-sync individual sin cambios -> 0 descargas (100% idempotente por SHA)
 			fetchBlobSpy.mockClear();
 			const run3 = await runGitHubSync({
-				scope: 'all',
+				scope: 'repository',
+				repositoryId: repoDbId,
 				client: mockClient,
 				storageRoot: tempStorage,
 			});
@@ -255,18 +307,31 @@ describe('Concurrencia GET_LOCK, expiración de timeouts, idempotencia y manual_
 			expect(run3.imagesDownloaded).toBe(0);
 			expect(fetchBlobSpy).not.toHaveBeenCalled();
 
-			// Repos nuevos sincronizados entran excluidos de métricas por defecto (opt-in manual)
-			const repoStatsBefore = await db.query<RowDataPacket[]>(
-				'SELECT include_in_language_stats FROM github_repositories WHERE github_repo_id = ?',
-				[TEST_REPO_ID],
-			);
-			expect(Boolean(repoStatsBefore[0]?.include_in_language_stats)).toBe(false);
-
-			// Si el admin incluye manualmente el repo en métricas, futuras sincronizaciones lo respetan
+			// Al incluir manualmente el repo en métricas, sus lenguajes sí aparecen en /dashboard/technologies
 			await db.execute(
-				'UPDATE github_repositories SET include_in_language_stats = TRUE WHERE github_repo_id = ?',
-				[TEST_REPO_ID],
+				'UPDATE github_repositories SET include_in_language_stats = TRUE WHERE id = ?',
+				[repoDbId],
 			);
+			const langsAfterInclude = await listRepositoryLanguagesSummary();
+			expect(langsAfterInclude.some((l) => l.language === 'LangPhase5Unico')).toBe(true);
+
+			// Corrida 4: Sync global posterior preserva include_in_language_stats y metadatos del doc
+			graphqlSpy.mockClear();
+			const run4 = await runGitHubSync({
+				scope: 'all',
+				client: mockClient,
+				storageRoot: tempStorage,
+			});
+			if (run4.syncLogId) createdSyncLogIds.push(run4.syncLogId);
+			expect(graphqlSpy).not.toHaveBeenCalled();
+
+			const repoStateAfterGlobal = await db.query<RowDataPacket[]>(
+				'SELECT include_in_language_stats, has_portfolio_doc, portfolio_doc_sha FROM github_repositories WHERE id = ?',
+				[repoDbId],
+			);
+			expect(Boolean(repoStateAfterGlobal[0]?.include_in_language_stats)).toBe(true);
+			expect(Boolean(repoStateAfterGlobal[0]?.has_portfolio_doc)).toBe(true);
+			expect(repoStateAfterGlobal[0]?.portfolio_doc_sha).toBe('sha-doc-v1');
 
 			// Protección editorial: cambiar a manual_override y editar título manualmente
 			await db.execute(
@@ -278,31 +343,66 @@ describe('Concurrencia GET_LOCK, expiración de timeouts, idempotencia y manual_
 
 			docOid = 'sha-doc-v2';
 			docTitle = 'Intento de Sobrescritura desde GitHub';
-			const run4 = await runGitHubSync({
-				scope: 'all',
+			const run5 = await runGitHubSync({
+				scope: 'repository',
+				repositoryId: repoDbId,
 				client: mockClient,
 				storageRoot: tempStorage,
 			});
-			if (run4.syncLogId) createdSyncLogIds.push(run4.syncLogId);
-
-			const repoStatsAfter = await db.query<RowDataPacket[]>(
-				'SELECT include_in_language_stats FROM github_repositories WHERE github_repo_id = ?',
-				[TEST_REPO_ID],
-			);
-			expect(Boolean(repoStatsAfter[0]?.include_in_language_stats)).toBe(true);
+			if (run5.syncLogId) createdSyncLogIds.push(run5.syncLogId);
 
 			const projRows = await db.query<RowDataPacket[]>(
 				"SELECT title, sync_mode FROM projects WHERE slug = 'proyecto-sync-phase5-demo'",
 			);
 			expect(projRows[0].title).toBe('Título Editado Manualmente');
 			expect(projRows[0].sync_mode).toBe('manual_override');
+
+			// Si un repo previamente activo pasa a archivado, sync global lo marca is_archived=TRUE, is_accessible=FALSE y sale de KPI in_stats
+			activeRepoInfo.isArchived = true;
+			const run6 = await runGitHubSync({
+				scope: 'all',
+				client: mockClient,
+				storageRoot: tempStorage,
+			});
+			if (run6.syncLogId) createdSyncLogIds.push(run6.syncLogId);
+			expect(run6.reposScanned).toBe(0);
+
+			const archivedStateRows = await db.query<RowDataPacket[]>(
+				'SELECT is_archived, is_accessible FROM github_repositories WHERE id = ?',
+				[repoDbId],
+			);
+			expect(Boolean(archivedStateRows[0]?.is_archived)).toBe(true);
+			expect(Boolean(archivedStateRows[0]?.is_accessible)).toBe(false);
+
+			const inStatsPage = await listGithubRepositoriesAdminPaginated({
+				page: 1,
+				pageSize: 50,
+				filter: 'in_stats',
+			});
+			expect(inStatsPage.items.some((r) => r.id === repoDbId)).toBe(false);
+
+			// Eliminación limpia desde catálogo de tecnologías
+			await upsertTechnology({
+				name: 'TechTempPhase5',
+				slug: 'tech-temp-phase5',
+				kind: 'tool',
+				colorHex: '#18C0A2',
+			});
+			const tempTechRows = await db.query<RowDataPacket[]>(
+				"SELECT id FROM technologies WHERE slug = 'tech-temp-phase5'",
+			);
+			expect(tempTechRows).toHaveLength(1);
+			const deleted = await deleteTechnology(Number(tempTechRows[0].id));
+			expect(deleted).toBe(true);
 		} finally {
 			for (const logId of createdSyncLogIds) {
 				await db.execute('DELETE FROM sync_logs WHERE id = ?', [logId]);
 			}
 			await db.execute("DELETE FROM projects WHERE slug = 'proyecto-sync-phase5-demo'");
-			await db.execute('DELETE FROM github_repositories WHERE github_repo_id = ?', [
+			await db.execute("DELETE FROM technologies WHERE slug = 'tech-temp-phase5'");
+			await db.execute('DELETE FROM github_repositories WHERE github_repo_id IN (?, ?)', [
 				TEST_REPO_ID,
+				TEST_ARCHIVED_REPO_ID,
 			]);
 			await db.execute('DELETE FROM github_installations WHERE github_installation_id = ?', [
 				TEST_INST_ID,

@@ -88,15 +88,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
 		const okCode = result.status === 'partial' ? 'sync_partial' : 'sync_ok';
 		const summaryMessage =
-			result.status === 'partial'
-				? `Sincronización completada con advertencias (${result.reposScanned} repos, ${result.projectsUpdated} proyectos, ${result.imagesDownloaded} imágenes WebP).`
-				: `Sincronización completada (${result.reposScanned} repos revisados, ${result.projectsUpdated} proyectos actualizados, ${result.imagesDownloaded} imágenes WebP nuevas).`;
+			scope === 'all'
+				? result.status === 'partial'
+					? `Lista de repositorios actualizada con advertencias (${result.reposScanned} repos activos).`
+					: `Lista de repositorios actualizada (${result.reposScanned} repos activos). Sincroniza cada repo individualmente para importar su ficha y lenguajes.`
+				: result.status === 'partial'
+					? `Repositorio sincronizado con advertencias (${result.projectsUpdated} proyecto, ${result.imagesDownloaded} imágenes WebP).`
+					: `Repositorio sincronizado (${result.projectsUpdated} proyecto actualizado, ${result.imagesDownloaded} imágenes WebP nuevas).`;
 
 		if (wantsJson) {
 			return jsonResponse(
 				{
 					ok: true,
 					status: result.status,
+					scope,
 					reposScanned: result.reposScanned,
 					projectsUpdated: result.projectsUpdated,
 					imagesDownloaded: result.imagesDownloaded,
@@ -108,6 +113,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 		}
 
 		qs.set('ok', okCode);
+		qs.set('scope', scope);
 		qs.set('repos', String(result.reposScanned));
 		qs.set('projects', String(result.projectsUpdated));
 		qs.set('images', String(result.imagesDownloaded));

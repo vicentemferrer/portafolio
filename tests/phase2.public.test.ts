@@ -448,6 +448,9 @@ describe('Integración real MySQL 8.4.3 (portafolio) y pruebas adversariales', (
 		expect(fixtureActive?.bytesPct).toBeGreaterThan(0);
 		for (const item of stats) {
 			expect(item.bytesPct).toBeGreaterThanOrEqual(0);
+			expect(item.totalActiveRepos).toBeGreaterThanOrEqual(item.reposCount);
+			expect(item.reposPct).toBeGreaterThan(0);
+			expect(item.reposPct).toBeLessThanOrEqual(100);
 		}
 	});
 });

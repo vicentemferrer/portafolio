@@ -1,10 +1,11 @@
 ---
-import { Plus, Save } from '@lucide/astro';
+import { Plus, Save, Trash } from '@lucide/astro';
 import AdminPageHeader from '../../components/admin/AdminPageHeader.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { jsonResponse, wantsJsonResponse } from '../../server/http';
 import type { TechnologyKind } from '../../server/repositories/projects.repo';
 import {
+	deleteTechnology,
 	listAllTechnologies,
 	listRepositoryLanguagesSummary,
 	setLanguageHidden,
@@ -35,6 +36,15 @@ if (Astro.request.method === 'POST') {
 			return Astro.redirect('/dashboard/technologies?ok=tech', 303);
 		}
 
+		if (action === 'delete_tech') {
+			const idRaw = Number.parseInt(formData.get('id')?.toString() ?? '0', 10);
+			await deleteTechnology(idRaw);
+			if (wantsJson) {
+				return jsonResponse({ ok: true, message: 'Tecnología eliminada del catálogo.' });
+			}
+			return Astro.redirect('/dashboard/technologies?ok=tech_deleted', 303);
+		}
+
 		if (action === 'toggle_language_hidden') {
 			const language = formData.get('language')?.toString() ?? '';
 			const nextHidden = formData.get('next_hidden') === '1';
@@ -61,6 +71,8 @@ if (Astro.request.method === 'POST') {
 const okCode = Astro.url.searchParams.get('ok');
 if (okCode === 'tech') {
 	statusMessage = 'Tecnología guardada correctamente.';
+} else if (okCode === 'tech_deleted') {
+	statusMessage = 'Tecnología eliminada del catálogo.';
 } else if (okCode === 'lang') {
 	statusMessage = 'Visibilidad del lenguaje actualizada para /sobre-mi.';
 }
@@ -148,6 +160,7 @@ const TECH_KIND_LABELS: Record<string, string> = {
 							<th scope="col">Slug</th>
 							<th scope="col">Tipo</th>
 							<th scope="col">Color</th>
+							<th scope="col">Acción</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -172,6 +185,26 @@ const TECH_KIND_LABELS: Record<string, string> = {
 										<span class="form-hint">Automático</span>
 									)}
 								</td>
+								<td data-label="Acción">
+									<form
+										method="POST"
+										action="/dashboard/technologies"
+										data-admin-async="refresh"
+										data-refresh-targets="technologies-catalog-section,technologies-languages-section"
+									>
+										<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+										<input type="hidden" name="action" value="delete_tech" />
+										<input type="hidden" name="id" value={String(tech.id)} />
+										<button
+											class="btn btn-ghost"
+											type="submit"
+											aria-label={`Eliminar tecnología ${tech.name}`}
+										>
+											<Trash size={16} aria-hidden="true" />
+											<span>Eliminar</span>
+										</button>
+									</form>
+								</td>
 							</tr>
 						))}
 					</tbody>
@@ -181,10 +214,10 @@ const TECH_KIND_LABELS: Record<string, string> = {
 
 		<section id="technologies-languages-section" class="card" aria-labelledby="lenguajes-detectados-titulo">
 			<h2 id="lenguajes-detectados-titulo">Lenguajes detectados en repositorios (/sobre-mi)</h2>
-			<p>Oculta lenguajes auxiliares para mantener limpias las métricas públicas en /sobre-mi.</p>
+			<p>Solo se muestran lenguajes de repositorios activos incluidos en métricas desde GitHub. Oculta lenguajes auxiliares para mantener limpio /sobre-mi.</p>
 
 			{repoLanguages.length === 0 ? (
-				<p class="form-hint">Aún no hay lenguajes sincronizados desde GitHub.</p>
+				<p class="form-hint">Aún no hay lenguajes sincronizados en repositorios incluidos en métricas.</p>
 			) : (
 				<div class="admin-table-wrap">
 					<table class="admin-table">

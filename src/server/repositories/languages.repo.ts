@@ -6,6 +6,8 @@ export interface LanguageStat {
 	techSlug: string | null;
 	colorHex: string | null;
 	reposCount: number;
+	totalActiveRepos: number;
+	reposPct: number;
 	totalBytes: number;
 	bytesPct: number;
 	lastUsedAt: Date | null;
@@ -17,6 +19,8 @@ interface LanguageStatRow extends RowDataPacket {
 	tech_slug: string | null;
 	color_hex: string | null;
 	repos_count: number;
+	total_active_repos: number;
+	repos_pct: number;
 	total_bytes: number;
 	bytes_pct: number;
 	last_used_at: Date | null;
@@ -56,6 +60,10 @@ lang_stats AS (
 	FROM normalized_langs
 	GROUP BY group_key
 ),
+repo_totals AS (
+	SELECT COUNT(DISTINCT repository_id) AS total_active_repos
+	FROM normalized_langs
+),
 published_counts AS (
 	SELECT
 		pt.technology_id,
@@ -70,6 +78,11 @@ SELECT
 	ls.tech_slug,
 	ls.color_hex,
 	ls.repos_count,
+	rt.total_active_repos,
+	COALESCE(
+		ROUND(ls.repos_count * 100.0 / NULLIF(rt.total_active_repos, 0), 1),
+		0.0
+	) AS repos_pct,
 	ls.total_bytes,
 	COALESCE(
 		ROUND(ls.total_bytes * 100.0 / NULLIF(SUM(ls.total_bytes) OVER (), 0), 1),
@@ -78,6 +91,7 @@ SELECT
 	ls.last_used_at,
 	COALESCE(pc.published_projects_count, 0) AS published_projects_count
 FROM lang_stats ls
+CROSS JOIN repo_totals rt
 LEFT JOIN published_counts pc ON pc.technology_id = ls.technology_id
 ORDER BY ls.repos_count DESC, ls.total_bytes DESC
 `;
@@ -91,6 +105,8 @@ export async function getLanguageStats(poolOverride?: DbPoolLike): Promise<Langu
 		techSlug: row.tech_slug,
 		colorHex: row.color_hex,
 		reposCount: Number(row.repos_count),
+		totalActiveRepos: Number(row.total_active_repos),
+		reposPct: Number(row.repos_pct),
 		totalBytes: Number(row.total_bytes),
 		bytesPct: Number(row.bytes_pct),
 		lastUsedAt: row.last_used_at,

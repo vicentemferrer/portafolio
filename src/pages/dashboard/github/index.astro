@@ -77,13 +77,21 @@ const errorCode = Astro.url.searchParams.get('error');
 if (okCode === 'repo_toggle') {
 	statusMessage = 'Inclusión del repositorio en métricas públicas actualizada.';
 } else if (okCode === 'sync_ok' || okCode === 'sync_partial') {
+	const syncScope = Astro.url.searchParams.get('scope') ?? 'all';
 	const reposCount = Astro.url.searchParams.get('repos') ?? '0';
 	const projCount = Astro.url.searchParams.get('projects') ?? '0';
 	const imgCount = Astro.url.searchParams.get('images') ?? '0';
-	statusMessage =
-		okCode === 'sync_partial'
-			? `Sincronización completada con advertencias (${reposCount} repos, ${projCount} proyectos, ${imgCount} imágenes WebP).`
-			: `Sincronización completada (${reposCount} repos revisados, ${projCount} proyectos actualizados, ${imgCount} imágenes WebP nuevas).`;
+	if (syncScope === 'all') {
+		statusMessage =
+			okCode === 'sync_partial'
+				? `Lista de repositorios actualizada con advertencias (${reposCount} repos activos).`
+				: `Lista de repositorios actualizada (${reposCount} repos activos). Sincroniza cada repo individualmente para importar su ficha y lenguajes.`;
+	} else {
+		statusMessage =
+			okCode === 'sync_partial'
+				? `Repositorio sincronizado con advertencias (${projCount} proyecto, ${imgCount} imágenes WebP).`
+				: `Repositorio sincronizado (${projCount} proyecto actualizado, ${imgCount} imágenes WebP nuevas).`;
+	}
 }
 
 if (errorCode === 'sync_busy') {
@@ -170,7 +178,7 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 				data-config-disabled={!configCheck.configured ? '1' : undefined}
 			>
 				<RefreshCw size={18} aria-hidden="true" />
-				<span>Sincronizar con GitHub</span>
+				<span>Actualizar lista de repos</span>
 			</button>
 		</form>
 	</AdminPageHeader>
@@ -190,7 +198,12 @@ const SYNC_MODE_LABELS: Record<string, string> = {
 		style="margin-bottom: 1.5rem;"
 	>
 		<div class="admin-section-toolbar">
-			<h2 id="repos-espejo-titulo">Espejo de repositorios ({repoPage.total})</h2>
+			<div>
+				<h2 id="repos-espejo-titulo">Espejo de repositorios ({repoPage.total})</h2>
+				<p class="form-hint" style="margin: 0.25rem 0 0;">
+					La sincronización general solo actualiza la lista de repos activos (excluye archivados). Usa <strong>Sincronizar</strong> en cada fila para importar su <code>PORTFOLIO.md</code>, lenguajes e imágenes.
+				</p>
+			</div>
 
 			<nav aria-label="Filtrar repositorios">
 				<ul class="chip-list">

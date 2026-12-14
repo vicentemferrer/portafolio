@@ -156,14 +156,14 @@ const steps = [
 		<div class="container">
 			<h2 id="lenguajes-titulo">Lenguajes y actividad real</h2>
 			<p>
-				Distribución real de código en repositorios sincronizados. Los lenguajes con casos de
-				estudio publicados permiten filtrar directamente el catálogo.
+				Presencia de cada lenguaje en mis repositorios activos sincronizados. Los lenguajes con
+				casos de estudio publicados permiten filtrar directamente el catálogo.
 			</p>
 
 			{languageStats.length > 0 ? (
 				<ul class="lang-grid" style="margin-top: 1.25rem;">
 					{languageStats.map((stat) => {
-						const pct = Math.max(0, Math.min(100, Number(stat.bytesPct) || 0));
+						const pct = Math.max(0, Math.min(100, Number(stat.reposPct) || 0));
 						const canFilter = stat.publishedProjectsCount > 0 && Boolean(stat.techSlug);
 						const safeHex = toSafeHexColor(stat.colorHex);
 						const accentColor = safeHex || 'var(--accent-neon)';
@@ -184,8 +184,8 @@ const steps = [
 											></div>
 										</div>
 										<p class="lang-meta">
-											{pct.toFixed(1)}% · {stat.reposCount}{' '}
-											{stat.reposCount === 1 ? 'repositorio' : 'repositorios'}
+											{stat.reposCount} de {stat.totalActiveRepos}{' '}
+											{stat.totalActiveRepos === 1 ? 'repositorio' : 'repositorios'}
 										</p>
 										<span class="lang-cta">
 											Ver {stat.publishedProjectsCount}{' '}
@@ -206,8 +206,8 @@ const steps = [
 											></div>
 										</div>
 										<p class="lang-meta">
-											{pct.toFixed(1)}% · {stat.reposCount}{' '}
-											{stat.reposCount === 1 ? 'repositorio' : 'repositorios'}
+											{stat.reposCount} de {stat.totalActiveRepos}{' '}
+											{stat.totalActiveRepos === 1 ? 'repositorio' : 'repositorios'}
 										</p>
 										<p class="lang-static-note">Uso interno / repositorios privados</p>
 									</div>

@@ -352,7 +352,7 @@ function mapRepoAdminRow(row: RepoAdminQueryRow): GithubRepoAdminRow {
 const GITHUB_REPO_FILTER_CLAUSES: Record<GithubRepoFilter, string> = {
 	all: '1 = 1',
 	with_doc: 'gr.has_portfolio_doc = TRUE',
-	in_stats: 'gr.include_in_language_stats = TRUE AND gr.is_archived = FALSE',
+	in_stats: 'gr.include_in_language_stats = TRUE AND gr.is_archived = FALSE AND gr.is_accessible = TRUE',
 };
 
 // Lista repositorios paginados con resumen agregado global para KPIs de /dashboard/github.
@@ -371,7 +371,7 @@ export async function listGithubRepositoriesAdminPaginated(
 		`SELECT
 			COUNT(*) AS total_repos,
 			COALESCE(SUM(CASE WHEN has_portfolio_doc = TRUE THEN 1 ELSE 0 END), 0) AS with_portfolio_doc,
-			COALESCE(SUM(CASE WHEN include_in_language_stats = TRUE AND is_archived = FALSE THEN 1 ELSE 0 END), 0) AS in_language_stats
+			COALESCE(SUM(CASE WHEN include_in_language_stats = TRUE AND is_archived = FALSE AND is_accessible = TRUE THEN 1 ELSE 0 END), 0) AS in_language_stats
 		FROM github_repositories`,
 		[],
 		poolOverride,
@@ -494,7 +494,7 @@ export async function setRepositoryStatsInclusion(
 export async function upsertGithubRepository(
 	installationDbId: number,
 	repo: GitHubRestRepoInfo,
-	meta: {
+	meta?: {
 		latestVersion: string | null;
 		hasPortfolioDoc: boolean;
 		portfolioDocPath: string | null;
@@ -510,58 +510,106 @@ export async function upsertGithubRepository(
 	);
 	const previousDocSha = prevRows[0]?.portfolio_doc_sha ?? null;
 
-	await db.execute(
-		`INSERT INTO github_repositories (
-			github_repo_id, github_node_id, installation_id, owner, name, full_name,
-			description, homepage_url, html_url, default_branch, is_private, is_archived,
-			is_accessible, include_in_language_stats, primary_language, latest_version, has_portfolio_doc,
-			portfolio_doc_path, portfolio_doc_sha, repo_created_at, repo_pushed_at, last_synced_at
-		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, FALSE, ?, ?, ?, ?, ?, ?, ?, NOW())
-		ON DUPLICATE KEY UPDATE
-			github_node_id = VALUES(github_node_id),
-			installation_id = VALUES(installation_id),
-			owner = VALUES(owner),
-			name = VALUES(name),
-			full_name = VALUES(full_name),
-			description = VALUES(description),
-			homepage_url = VALUES(homepage_url),
-			html_url = VALUES(html_url),
-			default_branch = VALUES(default_branch),
-			is_private = VALUES(is_private),
-			is_archived = VALUES(is_archived),
-			is_accessible = TRUE,
-			primary_language = VALUES(primary_language),
-			latest_version = VALUES(latest_version),
-			has_portfolio_doc = VALUES(has_portfolio_doc),
-			portfolio_doc_path = VALUES(portfolio_doc_path),
-			portfolio_doc_sha = VALUES(portfolio_doc_sha),
-			repo_created_at = VALUES(repo_created_at),
-			repo_pushed_at = VALUES(repo_pushed_at),
-			last_synced_at = NOW()`,
-		[
-			repo.githubRepoId,
-			repo.githubNodeId,
-			installationDbId,
-			repo.owner,
-			repo.name,
-			repo.fullName,
-			repo.description,
-			repo.homepageUrl,
-			repo.htmlUrl,
-			repo.defaultBranch,
-			repo.isPrivate,
-			repo.isArchived,
-			repo.primaryLanguage,
-			meta.latestVersion,
-			meta.hasPortfolioDoc,
-			meta.portfolioDocPath,
-			meta.portfolioDocSha,
-			repo.repoCreatedAt,
-			repo.repoPushedAt,
-		],
-		poolOverride,
-	);
+	if (meta) {
+		await db.execute(
+			`INSERT INTO github_repositories (
+				github_repo_id, github_node_id, installation_id, owner, name, full_name,
+				description, homepage_url, html_url, default_branch, is_private, is_archived,
+				is_accessible, include_in_language_stats, primary_language, latest_version, has_portfolio_doc,
+				portfolio_doc_path, portfolio_doc_sha, repo_created_at, repo_pushed_at, last_synced_at
+			)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, FALSE, ?, ?, ?, ?, ?, ?, ?, NOW())
+			ON DUPLICATE KEY UPDATE
+				github_node_id = VALUES(github_node_id),
+				installation_id = VALUES(installation_id),
+				owner = VALUES(owner),
+				name = VALUES(name),
+				full_name = VALUES(full_name),
+				description = VALUES(description),
+				homepage_url = VALUES(homepage_url),
+				html_url = VALUES(html_url),
+				default_branch = VALUES(default_branch),
+				is_private = VALUES(is_private),
+				is_archived = VALUES(is_archived),
+				is_accessible = TRUE,
+				primary_language = VALUES(primary_language),
+				latest_version = VALUES(latest_version),
+				has_portfolio_doc = VALUES(has_portfolio_doc),
+				portfolio_doc_path = VALUES(portfolio_doc_path),
+				portfolio_doc_sha = VALUES(portfolio_doc_sha),
+				repo_created_at = VALUES(repo_created_at),
+				repo_pushed_at = VALUES(repo_pushed_at),
+				last_synced_at = NOW()`,
+			[
+				repo.githubRepoId,
+				repo.githubNodeId,
+				installationDbId,
+				repo.owner,
+				repo.name,
+				repo.fullName,
+				repo.description,
+				repo.homepageUrl,
+				repo.htmlUrl,
+				repo.defaultBranch,
+				repo.isPrivate,
+				repo.isArchived,
+				repo.primaryLanguage,
+				meta.latestVersion,
+				meta.hasPortfolioDoc,
+				meta.portfolioDocPath,
+				meta.portfolioDocSha,
+				repo.repoCreatedAt,
+				repo.repoPushedAt,
+			],
+			poolOverride,
+		);
+	} else {
+		// Sync de catálogo liviano: preserva metadatos GraphQL previos de repos ya sincronizados.
+		await db.execute(
+			`INSERT INTO github_repositories (
+				github_repo_id, github_node_id, installation_id, owner, name, full_name,
+				description, homepage_url, html_url, default_branch, is_private, is_archived,
+				is_accessible, include_in_language_stats, primary_language, repo_created_at,
+				repo_pushed_at, last_synced_at
+			)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, FALSE, ?, ?, ?, NOW())
+			ON DUPLICATE KEY UPDATE
+				github_node_id = VALUES(github_node_id),
+				installation_id = VALUES(installation_id),
+				owner = VALUES(owner),
+				name = VALUES(name),
+				full_name = VALUES(full_name),
+				description = VALUES(description),
+				homepage_url = VALUES(homepage_url),
+				html_url = VALUES(html_url),
+				default_branch = VALUES(default_branch),
+				is_private = VALUES(is_private),
+				is_archived = VALUES(is_archived),
+				is_accessible = TRUE,
+				primary_language = VALUES(primary_language),
+				repo_created_at = VALUES(repo_created_at),
+				repo_pushed_at = VALUES(repo_pushed_at),
+				last_synced_at = NOW()`,
+			[
+				repo.githubRepoId,
+				repo.githubNodeId,
+				installationDbId,
+				repo.owner,
+				repo.name,
+				repo.fullName,
+				repo.description,
+				repo.homepageUrl,
+				repo.htmlUrl,
+				repo.defaultBranch,
+				repo.isPrivate,
+				repo.isArchived,
+				repo.primaryLanguage,
+				repo.repoCreatedAt,
+				repo.repoPushedAt,
+			],
+			poolOverride,
+		);
+	}
 
 	const idRows = await db.query<IdRow[]>(
 		'SELECT id FROM github_repositories WHERE github_repo_id = ? LIMIT 1',
@@ -600,13 +648,54 @@ export async function markMissingReposInaccessible(
 	);
 }
 
-// Sincroniza lenguajes del repo preservando is_hidden configurado en /dashboard/technologies.
+// Marca como archivados e inaccesibles solo los repositorios ya registrados que pasaron a archived en GitHub.
+export async function markReposArchived(
+	installationDbId: number,
+	archivedGithubRepoIds: readonly number[],
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	if (archivedGithubRepoIds.length === 0) {
+		return;
+	}
+	const placeholders = archivedGithubRepoIds.map(() => '?').join(', ');
+	await Database.getInstance().execute(
+		`UPDATE github_repositories
+		SET is_archived = TRUE,
+			is_accessible = FALSE
+		WHERE installation_id = ?
+			AND github_repo_id IN (${placeholders})`,
+		[installationDbId, ...archivedGithubRepoIds],
+		poolOverride,
+	);
+}
+
+// Actualiza estado de disponibilidad/archivado al detectar un repo no sincronizable en sync individual.
+export async function markRepositoryUnavailable(
+	repoId: number,
+	isArchived: boolean,
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	await Database.getInstance().execute(
+		`UPDATE github_repositories
+		SET is_archived = ?,
+			is_accessible = FALSE
+		WHERE id = ?`,
+		[isArchived, repoId],
+		poolOverride,
+	);
+}
+
+// Sincroniza lenguajes del repo preservando y heredando is_hidden configurado en /dashboard/technologies.
 export async function syncRepositoryLanguages(
 	repositoryId: number,
 	languages: ReadonlyArray<{ name: string; bytes: number; color: string | null }>,
 	poolOverride?: DbPoolLike,
 ): Promise<void> {
 	await withTransaction(async (conn) => {
+		const [hiddenRows] = await conn.query<(RowDataPacket & { language: string })[]>(
+			'SELECT DISTINCT language FROM repository_languages WHERE is_hidden = TRUE',
+		);
+		const hiddenLanguages = new Set(hiddenRows.map((row) => row.language.toLowerCase()));
 		const activeNames: string[] = [];
 
 		for (const lang of languages) {
@@ -616,20 +705,24 @@ export async function syncRepositoryLanguages(
 			}
 			activeNames.push(cleanName);
 
-			const slugCandidate = cleanName.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+			const slugCandidate = cleanName
+				.toLowerCase()
+				.replace(/[^a-z0-9-]+/g, '-')
+				.replace(/^-+|-+$/g, '');
 			const [techRows] = await conn.query<IdRow[]>(
 				'SELECT id FROM technologies WHERE LOWER(name) = LOWER(?) OR slug = ? LIMIT 1',
 				[cleanName, slugCandidate],
 			);
 			const technologyId = techRows[0]?.id ? Number(techRows[0].id) : null;
+			const inheritedHidden = hiddenLanguages.has(cleanName.toLowerCase());
 
 			await conn.query(
-				`INSERT INTO repository_languages (repository_id, technology_id, language, bytes)
-				VALUES (?, ?, ?, ?)
+				`INSERT INTO repository_languages (repository_id, technology_id, language, bytes, is_hidden)
+				VALUES (?, ?, ?, ?, ?)
 				ON DUPLICATE KEY UPDATE
 					technology_id = VALUES(technology_id),
 					bytes = VALUES(bytes)`,
-				[repositoryId, technologyId, cleanName, lang.bytes],
+				[repositoryId, technologyId, cleanName, lang.bytes, inheritedHidden],
 			);
 		}
 
@@ -836,7 +929,8 @@ async function syncProjectTechnologies(
 	topics: readonly string[],
 	poolOverride?: DbPoolLike,
 ): Promise<void> {
-	const entries: Array<{ name: string; source: 'portfolio_doc' | 'github_topic' }> = [];
+	const entries: Array<{ name: string; slug: string; source: 'portfolio_doc' | 'github_topic' }> =
+		[];
 	const seenSlugs = new Set<string>();
 
 	for (const item of docTechs) {
@@ -848,20 +942,23 @@ async function syncProjectTechnologies(
 			.slice(0, 80);
 		if (slug && !seenSlugs.has(slug)) {
 			seenSlugs.add(slug);
-			entries.push({ name: item.trim().slice(0, 80), source: 'portfolio_doc' });
+			entries.push({ name: item.trim().slice(0, 80), slug, source: 'portfolio_doc' });
 		}
 	}
 
-	for (const topic of topics) {
-		const slug = topic
-			.trim()
-			.toLowerCase()
-			.replace(/[^a-z0-9-]+/g, '-')
-			.replace(/^-+|-+$/g, '')
-			.slice(0, 80);
-		if (slug && !seenSlugs.has(slug)) {
-			seenSlugs.add(slug);
-			entries.push({ name: topic.trim().slice(0, 80), source: 'github_topic' });
+	// Si PORTFOLIO.md no declara technologies, usamos topics solo como respaldo contra el catálogo existente.
+	if (entries.length === 0) {
+		for (const topic of topics) {
+			const slug = topic
+				.trim()
+				.toLowerCase()
+				.replace(/[^a-z0-9-]+/g, '-')
+				.replace(/^-+|-+$/g, '')
+				.slice(0, 80);
+			if (slug && !seenSlugs.has(slug)) {
+				seenSlugs.add(slug);
+				entries.push({ name: topic.trim().slice(0, 80), slug, source: 'github_topic' });
+			}
 		}
 	}
 
@@ -872,24 +969,17 @@ async function syncProjectTechnologies(
 		);
 
 		for (const entry of entries) {
-			const slug = entry.name
-				.toLowerCase()
-				.replace(/[^a-z0-9-]+/g, '-')
-				.replace(/^-+|-+$/g, '')
-				.slice(0, 80);
-			if (!slug) {
-				continue;
+			if (entry.source === 'portfolio_doc') {
+				await conn.query(
+					`INSERT IGNORE INTO technologies (name, slug, kind)
+					VALUES (?, ?, 'tool')`,
+					[entry.name, entry.slug],
+				);
 			}
-
-			await conn.query(
-				`INSERT IGNORE INTO technologies (name, slug, kind)
-				VALUES (?, ?, 'tool')`,
-				[entry.name, slug],
-			);
 
 			const [techRows] = await conn.query<IdRow[]>(
 				'SELECT id FROM technologies WHERE slug = ? OR LOWER(name) = LOWER(?) LIMIT 1',
-				[slug, entry.name],
+				[entry.slug, entry.name],
 			);
 			const techId = techRows[0]?.id ? Number(techRows[0].id) : null;
 			if (techId) {

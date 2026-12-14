@@ -12,6 +12,8 @@ import {
 	getGithubRepositoryById,
 	getProjectMediaShas,
 	markMissingReposInaccessible,
+	markReposArchived,
+	markRepositoryUnavailable,
 	syncProjectFromPortfolioDoc,
 	syncRepositoryLanguages,
 	updateProjectCoverFromSync,
@@ -77,8 +79,6 @@ export async function runGitHubSync(
 			let rateLimitRemaining: number | null = null;
 			const errors: string[] = [];
 
-			const imageCap = scope === 'all' ? GLOBAL_IMAGE_DOWNLOAD_CAP : Number.POSITIVE_INFINITY;
-
 			try {
 				if (scope === 'repository') {
 					const targetRepo = options.repositoryId
@@ -89,18 +89,33 @@ export async function runGitHubSync(
 						throw new Error('Repositorio no encontrado para sincronización individual.');
 					}
 
-					const allInstRepos = await client.listInstallationRepositories(
-						targetRepo.githubInstallationId,
-					);
-					const matchedRest = allInstRepos.find(
-						(item) =>
-							item.githubRepoId === targetRepo.githubRepoId ||
-							item.fullName === targetRepo.fullName,
-					);
+					let matchedRest: GitHubRestRepoInfo | null = null;
+					if (client.getInstallationRepository) {
+						matchedRest = await client.getInstallationRepository(
+							targetRepo.githubInstallationId,
+							targetRepo.owner,
+							targetRepo.name,
+						);
+					} else {
+						const allInstRepos = await client.listInstallationRepositories(
+							targetRepo.githubInstallationId,
+						);
+						matchedRest =
+							allInstRepos.find(
+								(item) =>
+									item.githubRepoId === targetRepo.githubRepoId ||
+									item.fullName === targetRepo.fullName,
+							) ?? null;
+					}
 
-					if (!matchedRest) {
+					if (!matchedRest || matchedRest.isArchived) {
+						await markRepositoryUnavailable(
+							targetRepo.id,
+							Boolean(matchedRest?.isArchived),
+							options.poolOverride,
+						);
 						throw new Error(
-							`El repositorio ${targetRepo.fullName} ya no es accesible en la instalación GitHub.`,
+							`El repositorio ${targetRepo.fullName} está archivado o ya no es accesible en la instalación GitHub.`,
 						);
 					}
 
@@ -139,40 +154,30 @@ export async function runGitHubSync(
 						const restRepos = await client.listInstallationRepositories(
 							inst.githubInstallationId,
 						);
+						const activeRepos = restRepos.filter((repo) => !repo.isArchived);
+						const archivedRepos = restRepos.filter((repo) => repo.isArchived);
 
 						await markMissingReposInaccessible(
 							installationDbId,
-							restRepos.map((r) => r.githubRepoId),
+							activeRepos.map((r) => r.githubRepoId),
+							options.poolOverride,
+						);
+						await markReposArchived(
+							installationDbId,
+							archivedRepos.map((r) => r.githubRepoId),
 							options.poolOverride,
 						);
 
-						const batch = await client.fetchRepositoriesGraphQL(
-							inst.githubInstallationId,
-							restRepos.map((r) => r.githubNodeId),
-						);
-						if (batch.rateLimitRemaining !== null) {
-							rateLimitRemaining = batch.rateLimitRemaining;
-						}
-
-						for (const restRepo of restRepos) {
+						// Sincronización global liviana: solo actualiza el espejo de repositorios activos.
+						// Los lenguajes, PORTFOLIO.md, proyectos e imágenes se sincronizan por repositorio.
+						for (const restRepo of activeRepos) {
 							reposScanned += 1;
-							const budget = Math.max(0, imageCap - imagesDownloaded);
-							const res = await syncSingleRepository({
-								client,
-								githubInstallationId: inst.githubInstallationId,
+							await upsertGithubRepository(
 								installationDbId,
 								restRepo,
-								graphqlData: batch.reposByNodeId.get(restRepo.githubNodeId),
-								scope,
-								remainingImageBudget: budget,
-								poolOverride: options.poolOverride,
-								storageRoot: options.storageRoot,
-							});
-							if (res.projectUpdated) {
-								projectsUpdated += 1;
-							}
-							imagesDownloaded += res.imagesDownloaded;
-							errors.push(...res.errors);
+								undefined,
+								options.poolOverride,
+							);
 						}
 					}
 				}

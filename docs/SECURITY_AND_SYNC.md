@@ -80,10 +80,12 @@ flowchart TD
 	Stale --> Lock{"MySQL GET_LOCK\n'portfolio_github_sync'"}
 	Lock -- "Ocupado" --> Abort["Responder aviso:\nsync ya en curso"]
 	Lock -- "Adquirido" --> Auth["@octokit/app\nJWT RS256 -> Installation Token"]
-	Auth --> Rest["REST /installation/repositories\nDescubrir repos y node_ids"]
-	Rest --> GQL["GraphQL nodes(ids: $nodeIds)\nMetadata + lenguajes +\nPORTFOLIO.md -> .github/portfolio.md"]
-	GQL --> Diff["Sync incremental por SHA\nRespetar manual_override\nMáx. 5 imágenes en sync global"]
-	Diff --> Log["Guardar métricas y rate_limit_remaining\nen sync_logs + RELEASE_LOCK"]
+	Auth --> Scope{"Ámbito de sync"}
+	Scope -- "Global (all)" --> Rest["REST /installation/repositories\nSolo repos activos (excluye archivados)\nActualiza espejo local preservando metadatos"]
+	Scope -- "Individual (repository)" --> RepoRest["REST /repos/owner/repo\n+ GraphQL (lenguajes, topics y PORTFOLIO.md)"]
+	RepoRest --> Diff["Sync incremental por SHA\nRespetar manual_override\nPORTFOLIO.md manda sobre topics"]
+	Rest --> Log["Guardar métricas y rate_limit_remaining\nen sync_logs + RELEASE_LOCK"]
+	Diff --> Log
 ```
 
 ### Reglas Operativas del Motor Sync
@@ -100,7 +102,9 @@ flowchart TD
 	Precedencia estricta: `PORTFOLIO.md` → `.github/portfolio.md`.
 3. **Incrementalidad obligatoria:** Compara `portfolio_doc_sha`, `cover_source_blob_sha` y `source_blob_sha` antes de parsear o descargar archivos.
 4. **Protección editorial:** Si `projects.sync_mode = 'manual_override'`, la sincronización no sobrescribe campos editados por el administrador.
-5. **Prevención de timeouts:** El sync global descarga un máximo de **5 imágenes nuevas** por ejecución; las galerías pesadas se sincronizan desde el botón individual por repositorio.
+5. **Sync en dos pasos (bajo demanda y liviano):**
+	- **Sync global (`scope = 'all'`):** Descubre y actualiza únicamente el espejo de repositorios activos (`!is_archived`) vía REST, preservando metadatos GraphQL y preferencias previas (`include_in_language_stats`).
+	- **Sync individual (`scope = 'repository'`):** Consulta `GET /repos/{owner}/{repo}` + GraphQL solo para ese repositorio, sincroniza lenguajes (heredando `is_hidden`), importa/actualiza el proyecto desde `PORTFOLIO.md` (priorizando `technologies` del documento sobre `topics`, que solo sirven de respaldo contra el catálogo existente) y descarga la galería incremental por SHA.
 
 ---
 
