@@ -1,4 +1,5 @@
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { DEFAULT_LOCALE, normalizeLocale, type Locale } from '../../i18n/config';
 import { Database, query, withTransaction, type DbPoolLike } from '../db';
 
 export type ProjectSourceType = 'github' | 'contribution' | 'manual';
@@ -47,6 +48,7 @@ export interface ProjectSummary {
 	role: string;
 	coverImagePath: string | null;
 	displayOrder: number;
+	isTranslated: boolean;
 	technologies: ProjectTechnologyItem[];
 }
 
@@ -120,6 +122,10 @@ interface ProjectRow extends RowDataPacket {
 	highlights_json: unknown;
 	contribution_meta_json: unknown;
 	testimonial_json: unknown;
+	translated_highlights_json?: unknown;
+	translated_contribution_meta_json?: unknown;
+	translated_testimonial_json?: unknown;
+	is_translated?: number | boolean;
 	live_url: string | null;
 	repo_url: string | null;
 	show_repo_link: number | boolean;
@@ -266,7 +272,11 @@ function parseTestimonial(raw: unknown): ProjectTestimonial | null {
 	return { quote, author, role };
 }
 
-function mapSummaryRow(row: ProjectRow, technologies: ProjectTechnologyItem[]): ProjectSummary {
+function mapSummaryRow(
+	row: ProjectRow,
+	technologies: ProjectTechnologyItem[],
+	locale: Locale = DEFAULT_LOCALE,
+): ProjectSummary {
 	return {
 		id: Number(row.id),
 		slug: row.slug,
@@ -278,7 +288,35 @@ function mapSummaryRow(row: ProjectRow, technologies: ProjectTechnologyItem[]): 
 		role: row.role,
 		coverImagePath: row.cover_image_path,
 		displayOrder: Number(row.display_order),
+		isTranslated: locale === 'es' ? true : Boolean(row.is_translated),
 		technologies,
+	};
+}
+
+function mergeContributionMeta(
+	baseRaw: unknown,
+	translatedRaw: unknown,
+): ContributionMeta | null {
+	const base = parseContributionMeta(baseRaw);
+	const translated = parseContributionMeta(translatedRaw);
+	if (!translated) {
+		return base;
+	}
+	if (!base) {
+		return translated;
+	}
+	return {
+		summary: translated.summary ?? base.summary,
+		roleDetail: translated.roleDetail ?? base.roleDetail,
+		teamContext: translated.teamContext ?? base.teamContext,
+		contributions:
+			translated.contributions && translated.contributions.length > 0
+				? translated.contributions
+				: base.contributions,
+		prLinks:
+			translated.prLinks && translated.prLinks.length > 0
+				? translated.prLinks
+				: base.prLinks,
 	};
 }
 
@@ -286,16 +324,33 @@ function mapDetailRow(
 	row: ProjectRow,
 	technologies: ProjectTechnologyItem[],
 	media: ProjectMediaItem[],
+	locale: Locale = DEFAULT_LOCALE,
 ): ProjectDetail {
 	// Regla de privacidad estricta: si show_repo_link es falso, repoUrl nunca sale al HTML público.
 	const showRepoLink = Boolean(row.show_repo_link);
+	const baseHighlights = parseStringArray(row.highlights_json);
+	const translatedHighlights = parseStringArray(row.translated_highlights_json);
+	const highlights =
+		locale !== 'es' && translatedHighlights.length > 0
+			? translatedHighlights
+			: baseHighlights;
+
+	const contributionMeta =
+		locale !== 'es'
+			? mergeContributionMeta(row.contribution_meta_json, row.translated_contribution_meta_json)
+			: parseContributionMeta(row.contribution_meta_json);
+
+	const translatedTestimonial =
+		locale !== 'es' ? parseTestimonial(row.translated_testimonial_json) : null;
+	const testimonial = translatedTestimonial ?? parseTestimonial(row.testimonial_json);
+
 	return {
-		...mapSummaryRow(row, technologies),
+		...mapSummaryRow(row, technologies, locale),
 		clientName: row.client_name,
 		contentMd: row.content_md,
-		highlights: parseStringArray(row.highlights_json),
-		contributionMeta: parseContributionMeta(row.contribution_meta_json),
-		testimonial: parseTestimonial(row.testimonial_json),
+		highlights,
+		contributionMeta,
+		testimonial,
 		liveUrl: row.live_url,
 		repoUrl: showRepoLink ? row.repo_url : null,
 		showRepoLink,
@@ -344,16 +399,33 @@ async function fetchTechnologiesByProjectIds(
 
 async function fetchMediaByProjectId(
 	projectId: number,
+	locale: Locale = DEFAULT_LOCALE,
 	poolOverride?: DbPoolLike,
 ): Promise<ProjectMediaItem[]> {
-	const rows = await query<ProjectMediaRow[]>(
-		`SELECT id, file_path, alt_text, caption, display_order
-		FROM project_media
-		WHERE project_id = ?
-		ORDER BY display_order ASC, id ASC`,
-		[projectId],
-		poolOverride,
-	);
+	const safeLocale = normalizeLocale(locale, DEFAULT_LOCALE);
+	const rows =
+		safeLocale === 'es'
+			? await query<ProjectMediaRow[]>(
+					`SELECT id, file_path, alt_text, caption, display_order
+					FROM project_media
+					WHERE project_id = ?
+					ORDER BY display_order ASC, id ASC`,
+					[projectId],
+					poolOverride,
+				)
+			: await query<ProjectMediaRow[]>(
+					`SELECT pm.id, pm.file_path,
+						COALESCE(NULLIF(pmt.alt_text, ''), pm.alt_text) AS alt_text,
+						COALESCE(NULLIF(pmt.caption, ''), pm.caption) AS caption,
+						pm.display_order
+					FROM project_media pm
+					LEFT JOIN project_media_translations pmt
+						ON pmt.media_id = pm.id AND pmt.locale = ?
+					WHERE pm.project_id = ?
+					ORDER BY pm.display_order ASC, pm.id ASC`,
+					[safeLocale, projectId],
+					poolOverride,
+				);
 
 	return rows.map((row) => ({
 		id: Number(row.id),
@@ -368,37 +440,69 @@ async function fetchMediaByProjectId(
 export async function getFeaturedProjects(
 	limit = 3,
 	poolOverride?: DbPoolLike,
+	locale: Locale = DEFAULT_LOCALE,
 ): Promise<ProjectSummary[]> {
 	const safeLimit = Math.max(1, Math.min(12, Math.trunc(limit)));
-	const rows = await query<ProjectRow[]>(
-		`SELECT id, source_type, slug, title, tagline, category, status, role,
-			cover_image_path, display_order
-		FROM projects
-		WHERE is_published = TRUE AND is_featured = TRUE
-		ORDER BY display_order ASC, id ASC
-		LIMIT ?`,
-		[safeLimit],
-		poolOverride,
-	);
+	const safeLocale = normalizeLocale(locale, DEFAULT_LOCALE);
+	const rows =
+		safeLocale === 'es'
+			? await query<ProjectRow[]>(
+					`SELECT id, source_type, slug, title, tagline, category, status, role,
+						cover_image_path, display_order
+					FROM projects
+					WHERE is_published = TRUE AND is_featured = TRUE
+					ORDER BY display_order ASC, id ASC
+					LIMIT ?`,
+					[safeLimit],
+					poolOverride,
+				)
+			: await query<ProjectRow[]>(
+					`SELECT p.id, p.source_type, p.slug,
+						COALESCE(NULLIF(pt.title, ''), p.title) AS title,
+						COALESCE(NULLIF(pt.tagline, ''), p.tagline) AS tagline,
+						COALESCE(NULLIF(pt.category, ''), p.category) AS category,
+						p.status,
+						COALESCE(NULLIF(pt.role, ''), p.role) AS role,
+						p.cover_image_path, p.display_order,
+						CASE WHEN pt.title IS NOT NULL AND pt.title <> '' AND pt.content_md IS NOT NULL AND pt.content_md <> '' THEN 1 ELSE 0 END AS is_translated
+					FROM projects p
+					LEFT JOIN project_translations pt
+						ON pt.project_id = p.id AND pt.locale = ?
+					WHERE p.is_published = TRUE AND p.is_featured = TRUE
+					ORDER BY p.display_order ASC, p.id ASC
+					LIMIT ?`,
+					[safeLocale, safeLimit],
+					poolOverride,
+				);
 
 	const techMap = await fetchTechnologiesByProjectIds(
 		rows.map((r) => Number(r.id)),
 		poolOverride,
 	);
-	return rows.map((row) => mapSummaryRow(row, techMap.get(Number(row.id)) ?? []));
+	return rows.map((row) => mapSummaryRow(row, techMap.get(Number(row.id)) ?? [], safeLocale));
 }
 
 // Lista proyectos publicados aplicando filtros seguros por categoría y/o tecnología.
 export async function getPublishedProjects(
-	filters: { categoria?: string; tech?: string } = {},
+	filters: { categoria?: string; tech?: string; locale?: Locale } = {},
 	poolOverride?: DbPoolLike,
 ): Promise<ProjectSummary[]> {
+	const safeLocale = normalizeLocale(filters.locale, DEFAULT_LOCALE);
+	const isOverlay = safeLocale !== 'es';
 	const conditions: string[] = ['p.is_published = TRUE'];
 	const params: unknown[] = [];
 
+	if (isOverlay) {
+		params.push(safeLocale);
+	}
+
 	const categoria = filters.categoria?.trim();
 	if (categoria) {
-		conditions.push('p.category = ?');
+		if (isOverlay) {
+			conditions.push("COALESCE(NULLIF(pt.category, ''), p.category) = ?");
+		} else {
+			conditions.push('p.category = ?');
+		}
 		params.push(categoria);
 	}
 
@@ -407,50 +511,76 @@ export async function getPublishedProjects(
 		conditions.push(
 			`EXISTS (
 				SELECT 1
-				FROM project_technologies pt
-				JOIN technologies t ON t.id = pt.technology_id
-				WHERE pt.project_id = p.id AND t.slug = ?
+				FROM project_technologies pt2
+				JOIN technologies t ON t.id = pt2.technology_id
+				WHERE pt2.project_id = p.id AND t.slug = ?
 			)`,
 		);
 		params.push(tech);
 	}
 
-	const rows = await query<ProjectRow[]>(
-		`SELECT p.id, p.source_type, p.slug, p.title, p.tagline, p.category, p.status,
-			p.role, p.cover_image_path, p.display_order
-		FROM projects p
-		WHERE ${conditions.join(' AND ')}
-		ORDER BY p.display_order ASC, p.id ASC`,
-		params,
-		poolOverride,
-	);
+	const sql = isOverlay
+		? `SELECT p.id, p.source_type, p.slug,
+				COALESCE(NULLIF(pt.title, ''), p.title) AS title,
+				COALESCE(NULLIF(pt.tagline, ''), p.tagline) AS tagline,
+				COALESCE(NULLIF(pt.category, ''), p.category) AS category,
+				p.status,
+				COALESCE(NULLIF(pt.role, ''), p.role) AS role,
+				p.cover_image_path, p.display_order,
+				CASE WHEN pt.title IS NOT NULL AND pt.title <> '' AND pt.content_md IS NOT NULL AND pt.content_md <> '' THEN 1 ELSE 0 END AS is_translated
+			FROM projects p
+			LEFT JOIN project_translations pt
+				ON pt.project_id = p.id AND pt.locale = ?
+			WHERE ${conditions.join(' AND ')}
+			ORDER BY p.display_order ASC, p.id ASC`
+		: `SELECT p.id, p.source_type, p.slug, p.title, p.tagline, p.category, p.status,
+				p.role, p.cover_image_path, p.display_order
+			FROM projects p
+			WHERE ${conditions.join(' AND ')}
+			ORDER BY p.display_order ASC, p.id ASC`;
+
+	const rows = await query<ProjectRow[]>(sql, params, poolOverride);
 
 	const techMap = await fetchTechnologiesByProjectIds(
 		rows.map((r) => Number(r.id)),
 		poolOverride,
 	);
-	return rows.map((row) => mapSummaryRow(row, techMap.get(Number(row.id)) ?? []));
+	return rows.map((row) => mapSummaryRow(row, techMap.get(Number(row.id)) ?? [], safeLocale));
 }
 
 // Obtiene categorías y tecnologías activas con su conteo real de proyectos publicados.
 export async function getPublishedFilterOptions(
 	poolOverride?: DbPoolLike,
+	locale: Locale = DEFAULT_LOCALE,
 ): Promise<ProjectFilterOptions> {
+	const safeLocale = normalizeLocale(locale, DEFAULT_LOCALE);
 	const [totalRows, categoryRows, techRows] = await Promise.all([
 		query<TotalCountRow[]>(
 			'SELECT COUNT(*) AS total FROM projects WHERE is_published = TRUE',
 			[],
 			poolOverride,
 		),
-		query<CategoryCountRow[]>(
-			`SELECT category AS name, COUNT(*) AS count
-			FROM projects
-			WHERE is_published = TRUE
-			GROUP BY category
-			ORDER BY count DESC, category ASC`,
-			[],
-			poolOverride,
-		),
+		safeLocale === 'es'
+			? query<CategoryCountRow[]>(
+					`SELECT category AS name, COUNT(*) AS count
+					FROM projects
+					WHERE is_published = TRUE
+					GROUP BY category
+					ORDER BY count DESC, category ASC`,
+					[],
+					poolOverride,
+				)
+			: query<CategoryCountRow[]>(
+					`SELECT COALESCE(NULLIF(pt.category, ''), p.category) AS name, COUNT(*) AS count
+					FROM projects p
+					LEFT JOIN project_translations pt
+						ON pt.project_id = p.id AND pt.locale = ?
+					WHERE p.is_published = TRUE
+					GROUP BY COALESCE(NULLIF(pt.category, ''), p.category)
+					ORDER BY count DESC, name ASC`,
+					[safeLocale],
+					poolOverride,
+				),
 		query<TechCountRow[]>(
 			`SELECT t.name, t.slug, t.color_hex, COUNT(DISTINCT p.id) AS count
 			FROM project_technologies pt
@@ -482,7 +612,7 @@ export async function getPublishedFilterOptions(
 // Resuelve un caso de estudio por slug, manejando borradores (?preview=1) y redirecciones 301.
 export async function resolveProjectBySlug(
 	rawSlug: string,
-	options: { allowDraftPreview?: boolean } = {},
+	options: { allowDraftPreview?: boolean; locale?: Locale } = {},
 	poolOverride?: DbPoolLike,
 ): Promise<SlugResolutionResult> {
 	const slug = rawSlug.trim();
@@ -490,17 +620,46 @@ export async function resolveProjectBySlug(
 		return { kind: 'not_found' };
 	}
 
-	const rows = await query<ProjectRow[]>(
-		`SELECT id, source_type, slug, title, tagline, category, status, role,
-			client_name, content_md, highlights_json, contribution_meta_json,
-			testimonial_json, live_url, repo_url, show_repo_link, cover_image_path,
-			is_published, is_featured, display_order, last_activity_at
-		FROM projects
-		WHERE slug = ?
-		LIMIT 1`,
-		[slug],
-		poolOverride,
-	);
+	const safeLocale = normalizeLocale(options.locale, DEFAULT_LOCALE);
+	const rows =
+		safeLocale === 'es'
+			? await query<ProjectRow[]>(
+					`SELECT id, source_type, slug, title, tagline, category, status, role,
+						client_name, content_md, highlights_json, contribution_meta_json,
+						testimonial_json, live_url, repo_url, show_repo_link, cover_image_path,
+						is_published, is_featured, display_order, last_activity_at
+					FROM projects
+					WHERE slug = ?
+					LIMIT 1`,
+					[slug],
+					poolOverride,
+				)
+			: await query<ProjectRow[]>(
+					`SELECT p.id, p.source_type, p.slug,
+						COALESCE(NULLIF(pt.title, ''), p.title) AS title,
+						COALESCE(NULLIF(pt.tagline, ''), p.tagline) AS tagline,
+						COALESCE(NULLIF(pt.category, ''), p.category) AS category,
+						p.status,
+						COALESCE(NULLIF(pt.role, ''), p.role) AS role,
+						p.client_name,
+						COALESCE(NULLIF(pt.content_md, ''), p.content_md) AS content_md,
+						p.highlights_json,
+						p.contribution_meta_json,
+						p.testimonial_json,
+						pt.highlights_json AS translated_highlights_json,
+						pt.contribution_meta_json AS translated_contribution_meta_json,
+						pt.testimonial_json AS translated_testimonial_json,
+						CASE WHEN pt.title IS NOT NULL AND pt.title <> '' AND pt.content_md IS NOT NULL AND pt.content_md <> '' THEN 1 ELSE 0 END AS is_translated,
+						p.live_url, p.repo_url, p.show_repo_link, p.cover_image_path,
+						p.is_published, p.is_featured, p.display_order, p.last_activity_at
+					FROM projects p
+					LEFT JOIN project_translations pt
+						ON pt.project_id = p.id AND pt.locale = ?
+					WHERE p.slug = ?
+					LIMIT 1`,
+					[safeLocale, slug],
+					poolOverride,
+				);
 
 	const projectRow = rows[0];
 	if (projectRow) {
@@ -512,12 +671,12 @@ export async function resolveProjectBySlug(
 		const projectId = Number(projectRow.id);
 		const [techMap, media] = await Promise.all([
 			fetchTechnologiesByProjectIds([projectId], poolOverride),
-			fetchMediaByProjectId(projectId, poolOverride),
+			fetchMediaByProjectId(projectId, safeLocale, poolOverride),
 		]);
 
 		return {
 			kind: 'found',
-			project: mapDetailRow(projectRow, techMap.get(projectId) ?? [], media),
+			project: mapDetailRow(projectRow, techMap.get(projectId) ?? [], media, safeLocale),
 			isDraftPreview: !isPublished,
 		};
 	}
@@ -755,7 +914,7 @@ export async function getAdminProjectById(
 
 	const [techMap, media] = await Promise.all([
 		fetchTechnologiesByProjectIds([id], poolOverride),
-		fetchMediaByProjectId(id, poolOverride),
+		fetchMediaByProjectId(id, 'es', poolOverride),
 	]);
 
 	return {
@@ -1005,5 +1164,220 @@ export async function deleteProjectMediaItem(
 			projectId,
 		]);
 		return filePath;
+	}, poolOverride);
+}
+
+// ============================================================================
+// TRADUCCIONES DE PROYECTO Y GALERÍA (OVERLAY i18n)
+// ============================================================================
+
+export interface AdminProjectTranslationRecord {
+	projectId: number;
+	locale: Locale;
+	syncMode: ProjectSyncMode;
+	title: string;
+	tagline: string;
+	category: string;
+	role: string;
+	contentMd: string;
+	highlights: string[];
+	contributionMeta: ContributionMeta | null;
+	testimonial: ProjectTestimonial | null;
+}
+
+export interface UpsertProjectTranslationInput {
+	syncMode: ProjectSyncMode;
+	title: string | null;
+	tagline: string | null;
+	category: string | null;
+	role: string | null;
+	contentMd: string | null;
+	highlights: string[];
+	contributionMeta: ContributionMeta | null;
+	testimonial: ProjectTestimonial | null;
+}
+
+export interface ProjectMediaTranslationItem {
+	mediaId: number;
+	locale: Locale;
+	altText: string;
+	caption: string | null;
+}
+
+interface ProjectTranslationRow extends RowDataPacket {
+	project_id: number;
+	locale: string;
+	sync_mode: ProjectSyncMode;
+	title: string | null;
+	tagline: string | null;
+	category: string | null;
+	role: string | null;
+	content_md: string | null;
+	highlights_json: unknown;
+	contribution_meta_json: unknown;
+	testimonial_json: unknown;
+}
+
+interface ProjectMediaTranslationRow extends RowDataPacket {
+	media_id: number;
+	locale: string;
+	alt_text: string;
+	caption: string | null;
+}
+
+export async function getAdminProjectTranslation(
+	projectId: number,
+	locale: Locale,
+	poolOverride?: DbPoolLike,
+): Promise<AdminProjectTranslationRecord | null> {
+	const safeLocale = normalizeLocale(locale, 'en');
+	const rows = await query<ProjectTranslationRow[]>(
+		`SELECT project_id, locale, sync_mode, title, tagline, category, role,
+			content_md, highlights_json, contribution_meta_json, testimonial_json
+		FROM project_translations
+		WHERE project_id = ? AND locale = ?
+		LIMIT 1`,
+		[projectId, safeLocale],
+		poolOverride,
+	);
+	const row = rows[0];
+	if (!row) {
+		return null;
+	}
+	return {
+		projectId: Number(row.project_id),
+		locale: normalizeLocale(row.locale, safeLocale),
+		syncMode: row.sync_mode,
+		title: row.title ?? '',
+		tagline: row.tagline ?? '',
+		category: row.category ?? '',
+		role: row.role ?? '',
+		contentMd: row.content_md ?? '',
+		highlights: parseStringArray(row.highlights_json),
+		contributionMeta: parseContributionMeta(row.contribution_meta_json),
+		testimonial: parseTestimonial(row.testimonial_json),
+	};
+}
+
+export async function upsertAdminProjectTranslation(
+	projectId: number,
+	locale: Locale,
+	input: UpsertProjectTranslationInput,
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	const safeLocale = normalizeLocale(locale, 'en');
+	const safeSyncMode: ProjectSyncMode =
+		input.syncMode === 'manual_override' ? 'manual_override' : 'auto';
+
+	await Database.getInstance().execute(
+		`INSERT INTO project_translations (
+			project_id, locale, sync_mode, title, tagline, category, role,
+			content_md, highlights_json, contribution_meta_json, testimonial_json
+		)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON DUPLICATE KEY UPDATE
+			sync_mode = VALUES(sync_mode),
+			title = VALUES(title),
+			tagline = VALUES(tagline),
+			category = VALUES(category),
+			role = VALUES(role),
+			content_md = VALUES(content_md),
+			highlights_json = VALUES(highlights_json),
+			contribution_meta_json = VALUES(contribution_meta_json),
+			testimonial_json = VALUES(testimonial_json)`,
+		[
+			projectId,
+			safeLocale,
+			safeSyncMode,
+			input.title?.trim() || null,
+			input.tagline?.trim() || null,
+			input.category?.trim() || null,
+			input.role?.trim() || null,
+			input.contentMd?.trim() || null,
+			input.highlights.length > 0 ? JSON.stringify(input.highlights) : null,
+			input.contributionMeta ? JSON.stringify(input.contributionMeta) : null,
+			input.testimonial ? JSON.stringify(input.testimonial) : null,
+		],
+		poolOverride,
+	);
+}
+
+export async function deleteAdminProjectTranslation(
+	projectId: number,
+	locale: Locale,
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	const safeLocale = normalizeLocale(locale, 'en');
+	await Database.getInstance().execute(
+		'DELETE FROM project_translations WHERE project_id = ? AND locale = ?',
+		[projectId, safeLocale],
+		poolOverride,
+	);
+}
+
+export async function getProjectMediaTranslations(
+	projectId: number,
+	locale: Locale,
+	poolOverride?: DbPoolLike,
+): Promise<Map<number, ProjectMediaTranslationItem>> {
+	const safeLocale = normalizeLocale(locale, 'en');
+	const rows = await query<ProjectMediaTranslationRow[]>(
+		`SELECT pmt.media_id, pmt.locale, pmt.alt_text, pmt.caption
+		FROM project_media_translations pmt
+		JOIN project_media pm ON pm.id = pmt.media_id
+		WHERE pm.project_id = ? AND pmt.locale = ?`,
+		[projectId, safeLocale],
+		poolOverride,
+	);
+
+	const map = new Map<number, ProjectMediaTranslationItem>();
+	for (const row of rows) {
+		const mediaId = Number(row.media_id);
+		map.set(mediaId, {
+			mediaId,
+			locale: normalizeLocale(row.locale, safeLocale),
+			altText: row.alt_text,
+			caption: row.caption,
+		});
+	}
+	return map;
+}
+
+export async function upsertProjectMediaTranslations(
+	projectId: number,
+	locale: Locale,
+	entries: ReadonlyArray<{ mediaId: number; altText: string; caption: string | null }>,
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	const safeLocale = normalizeLocale(locale, 'en');
+	await withTransaction(async (conn) => {
+		const [validMediaRows] = await conn.query<RowDataPacket[]>(
+			'SELECT id FROM project_media WHERE project_id = ?',
+			[projectId],
+		);
+		const validIds = new Set(validMediaRows.map((row) => Number(row.id)));
+
+		for (const entry of entries) {
+			if (!validIds.has(entry.mediaId)) {
+				continue;
+			}
+			const cleanAlt = entry.altText.trim().slice(0, 255);
+			const cleanCaption = entry.caption?.trim() ? entry.caption.trim().slice(0, 255) : null;
+			if (!cleanAlt) {
+				await conn.query(
+					'DELETE FROM project_media_translations WHERE media_id = ? AND locale = ?',
+					[entry.mediaId, safeLocale],
+				);
+				continue;
+			}
+			await conn.query(
+				`INSERT INTO project_media_translations (media_id, locale, alt_text, caption)
+				VALUES (?, ?, ?, ?)
+				ON DUPLICATE KEY UPDATE
+					alt_text = VALUES(alt_text),
+					caption = VALUES(caption)`,
+				[entry.mediaId, safeLocale, cleanAlt, cleanCaption],
+			);
+		}
 	}, poolOverride);
 }

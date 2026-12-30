@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import type { RowDataPacket } from 'mysql2/promise';
+import { localizedPath } from '../i18n';
 import { query } from '../server/db';
 import { getServerEnv } from '../server/security';
 
@@ -28,14 +29,39 @@ function formatIsoDate(value: Date | string | null): string | null {
 	return date.toISOString().slice(0, 10);
 }
 
+interface SitemapPair {
+	esPath: string;
+	enPath: string;
+	lastmod: string | null;
+}
+
+function renderUrlEntry(siteBaseUrl: string, locPath: string, pair: SitemapPair): string {
+	const loc = escapeXml(`${siteBaseUrl}${locPath}`);
+	const esHref = escapeXml(`${siteBaseUrl}${pair.esPath}`);
+	const enHref = escapeXml(`${siteBaseUrl}${pair.enPath}`);
+	const lastmodTag = pair.lastmod ? `\n\t\t<lastmod>${escapeXml(pair.lastmod)}</lastmod>` : '';
+	return [
+		'\t<url>',
+		`\t\t<loc>${loc}</loc>${lastmodTag}`,
+		`\t\t<xhtml:link rel="alternate" hreflang="es" href="${esHref}" />`,
+		`\t\t<xhtml:link rel="alternate" hreflang="en" href="${enHref}" />`,
+		`\t\t<xhtml:link rel="alternate" hreflang="x-default" href="${esHref}" />`,
+		'\t</url>',
+	].join('\n');
+}
+
 export const GET: APIRoute = async ({ url }) => {
 	const siteBaseUrl = (getServerEnv('SITE_URL') || url.origin).replace(/\/+$/, '');
 
-	const staticEntries: Array<{ path: string; lastmod: string | null }> = [
-		{ path: '/', lastmod: null },
-		{ path: '/proyectos', lastmod: null },
-		{ path: '/sobre-mi', lastmod: null },
-		{ path: '/cotizar', lastmod: null },
+	const staticPairs: SitemapPair[] = [
+		{ esPath: localizedPath('home', 'es'), enPath: localizedPath('home', 'en'), lastmod: null },
+		{
+			esPath: localizedPath('projects', 'es'),
+			enPath: localizedPath('projects', 'en'),
+			lastmod: null,
+		},
+		{ esPath: localizedPath('about', 'es'), enPath: localizedPath('about', 'en'), lastmod: null },
+		{ esPath: localizedPath('quote', 'es'), enPath: localizedPath('quote', 'en'), lastmod: null },
 	];
 
 	let projectRows: SitemapProjectRow[] = [];
@@ -50,23 +76,23 @@ export const GET: APIRoute = async ({ url }) => {
 		projectRows = [];
 	}
 
-	const entries = [
-		...staticEntries,
+	const pairs: SitemapPair[] = [
+		...staticPairs,
 		...projectRows.map((row) => ({
-			path: `/proyectos/${encodeURIComponent(row.slug)}`,
+			esPath: localizedPath('projectDetail', 'es', { slug: row.slug }),
+			enPath: localizedPath('projectDetail', 'en', { slug: row.slug }),
 			lastmod: formatIsoDate(row.lastmod),
 		})),
 	];
 
-	const urlsXml = entries
-		.map((entry) => {
-			const loc = escapeXml(`${siteBaseUrl}${entry.path}`);
-			const lastmodTag = entry.lastmod ? `\n\t\t<lastmod>${escapeXml(entry.lastmod)}</lastmod>` : '';
-			return `\t<url>\n\t\t<loc>${loc}</loc>${lastmodTag}\n\t</url>`;
-		})
+	const urlsXml = pairs
+		.flatMap((pair) => [
+			renderUrlEntry(siteBaseUrl, pair.esPath, pair),
+			renderUrlEntry(siteBaseUrl, pair.enPath, pair),
+		])
 		.join('\n');
 
-	const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>\n`;
+	const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urlsXml}\n</urlset>\n`;
 
 	return new Response(xml, {
 		status: 200,

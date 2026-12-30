@@ -1,11 +1,24 @@
 ---
-import { FileText, IdCard, Mail } from '@lucide/astro';
+import { FileText, Globe, IdCard, Mail } from '@lucide/astro';
 import BrandLogo from '../components/ui/BrandLogo.astro';
 import SocialIcon from '../components/ui/SocialIcon.astro';
+import {
+	DEFAULT_LOCALE,
+	getAlternatePaths,
+	getLocaleContext,
+	LOCALE_META,
+	localizedPath,
+	switchLocalePath,
+	type Locale,
+} from '../i18n';
 import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/components.css';
-import { getSiteSettingsSafe, type SiteSettings } from '../server/repositories/settings.repo';
+import {
+	getSiteSettingsSafe,
+	localizeSiteSettings,
+	type SiteSettings,
+} from '../server/repositories/settings.repo';
 import { getServerEnv } from '../server/security';
 
 interface Props {
@@ -16,11 +29,13 @@ interface Props {
 	noindex?: boolean;
 	currentPath?: string;
 	settings?: SiteSettings;
+	locale?: Locale;
 }
 
 const {
+	locale = Astro.locals.locale ?? DEFAULT_LOCALE,
 	title,
-	description = 'Portafolio de Vicente Ferrer, Ingeniero en Desarrollo de Software: desarrollo web full-stack, sistemas a medida, modernización de plataformas y automatización.',
+	description,
 	ogImage = '/og-default.png',
 	canonicalPath,
 	noindex = false,
@@ -28,7 +43,11 @@ const {
 	settings: providedSettings,
 } = Astro.props;
 
-const settings = providedSettings ?? (await getSiteSettingsSafe());
+const { otherLocale, meta, t } = getLocaleContext(locale);
+const otherMeta = LOCALE_META[otherLocale];
+const resolvedDescription = description ?? t.layout.defaultDescription;
+const rawSettings = providedSettings ?? (await getSiteSettingsSafe());
+const settings = localizeSiteSettings(rawSettings, locale);
 const siteBaseUrl = (getServerEnv('SITE_URL') || Astro.url.origin).replace(/\/+$/, '');
 const resolvedPath = canonicalPath ?? Astro.url.pathname;
 const canonicalUrl = `${siteBaseUrl}${resolvedPath.startsWith('/') ? resolvedPath : `/${resolvedPath}`}`;
@@ -39,47 +58,64 @@ const resolvedOgImage = ogImage
 	: undefined;
 const currentYear = new Date().getFullYear();
 
+const homeHref = localizedPath('home', locale);
+const projectsHref = localizedPath('projects', locale);
+const aboutHref = localizedPath('about', locale);
+const quoteHref = localizedPath('quote', locale);
+const cvHref = localizedPath('cv', locale);
+const cardHref = localizedPath('card', locale);
+const vcardHref = localizedPath('vcard', locale);
+const switchHref = switchLocalePath(Astro.url, otherLocale);
+const alternates = getAlternatePaths(resolvedPath);
+const alternateEsUrl = `${siteBaseUrl}${alternates.es}`;
+const alternateEnUrl = `${siteBaseUrl}${alternates.en}`;
+const alternateDefaultUrl = `${siteBaseUrl}${alternates.xDefault}`;
+
 const navItems = [
-	{ label: 'Proyectos', href: '/proyectos', match: '/proyectos' },
-	{ label: 'Servicios', href: '/#servicios', match: '' },
-	{ label: 'Sobre mí', href: '/sobre-mi', match: '/sobre-mi' },
-	{ label: 'Contacto', href: '/#contacto', match: '' },
+	{ label: t.layout.nav.projects, href: projectsHref, match: projectsHref },
+	{ label: t.layout.nav.services, href: localizedPath('home', locale, { hash: 'servicios' }), match: '' },
+	{ label: t.layout.nav.about, href: aboutHref, match: aboutHref },
+	{ label: t.layout.nav.contact, href: localizedPath('home', locale, { hash: 'contacto' }), match: '' },
 ];
 ---
 
 <!doctype html>
-<html lang="es">
+<html lang={meta.htmlLang}>
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>{title}</title>
-		<meta name="description" content={description} />
+		<meta name="description" content={resolvedDescription} />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" />
 		<link rel="canonical" href={canonicalUrl} />
+		{!noindex && <link rel="alternate" hreflang="es" href={alternateEsUrl} />}
+		{!noindex && <link rel="alternate" hreflang="en" href={alternateEnUrl} />}
+		{!noindex && <link rel="alternate" hreflang="x-default" href={alternateDefaultUrl} />}
 		{noindex && <meta name="robots" content="noindex, nofollow" />}
 		<meta property="og:title" content={title} />
-		<meta property="og:description" content={description} />
+		<meta property="og:description" content={resolvedDescription} />
 		<meta property="og:type" content="website" />
 		<meta property="og:url" content={canonicalUrl} />
-		<meta property="og:locale" content="es_CL" />
+		<meta property="og:locale" content={meta.ogLocale} />
+		<meta property="og:locale:alternate" content={meta.alternateOgLocale} />
 		{resolvedOgImage && <meta property="og:image" content={resolvedOgImage} />}
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:title" content={title} />
-		<meta name="twitter:description" content={description} />
+		<meta name="twitter:description" content={resolvedDescription} />
 		{resolvedOgImage && <meta name="twitter:image" content={resolvedOgImage} />}
 	</head>
 	<body>
-		<a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+		<a class="skip-link" href="#contenido-principal">{t.layout.skipToContent}</a>
 
 		<header class="site-header">
 			<div class="container site-header-inner">
-				<a class="brand-link" href="/">
+				<a class="brand-link" href={homeHref}>
 					<BrandLogo class="brand-icon" size={24} />
 					<span>VICENTE FERRER <span class="brand-accent">// SOFTWARE</span></span>
 				</a>
 
-				<nav class="site-nav" aria-label="Navegación principal">
+				<nav class="site-nav" aria-label={t.layout.navAriaLabel}>
 					{navItems.map((item) => (
 						<a
 							class="nav-link"
@@ -91,16 +127,26 @@ const navItems = [
 					))}
 					<a
 						class="btn-nav-cta"
-						href="/cotizar"
-						aria-current={currentPath.startsWith('/cotizar') ? 'page' : undefined}
+						href={quoteHref}
+						aria-current={currentPath.startsWith(quoteHref) ? 'page' : undefined}
 					>
-						[ Cotizar proyecto ]
+						{t.layout.nav.quoteCta}
+					</a>
+					<a
+						class="lang-switch"
+						href={switchHref}
+						hreflang={otherMeta.htmlLang}
+						aria-label={`${t.layout.switcherAriaLabel}: ${otherMeta.nativeName}`}
+						title={t.layout.switcherTitle}
+					>
+						<Globe size={15} aria-hidden="true" />
+						<span>{otherMeta.label}</span>
 					</a>
 				</nav>
 
 				<details class="mobile-nav">
-					<summary class="mobile-nav-toggle">Menú ☰</summary>
-					<nav class="mobile-nav-panel" aria-label="Navegación móvil">
+					<summary class="mobile-nav-toggle">{t.layout.mobileMenuLabel}</summary>
+					<nav class="mobile-nav-panel" aria-label={t.layout.mobileNavAriaLabel}>
 						{navItems.map((item) => (
 							<a
 								class="nav-link"
@@ -112,10 +158,19 @@ const navItems = [
 						))}
 						<a
 							class="btn btn-primary"
-							href="/cotizar"
-							aria-current={currentPath.startsWith('/cotizar') ? 'page' : undefined}
+							href={quoteHref}
+							aria-current={currentPath.startsWith(quoteHref) ? 'page' : undefined}
 						>
-							Cotizar proyecto
+							{t.layout.nav.quoteCtaMobile}
+						</a>
+						<a
+							class="lang-switch"
+							href={switchHref}
+							hreflang={otherMeta.htmlLang}
+							aria-label={`${t.layout.switcherAriaLabel}: ${otherMeta.nativeName}`}
+						>
+							<Globe size={15} aria-hidden="true" />
+							<span>{otherMeta.nativeName} ({otherMeta.label})</span>
 						</a>
 					</nav>
 				</details>
@@ -138,22 +193,22 @@ const navItems = [
 					</address>
 
 					<nav aria-labelledby="footer-nav-titulo">
-						<h2 id="footer-nav-titulo">Navegación</h2>
+						<h2 id="footer-nav-titulo">{t.layout.footer.resourcesHeading}</h2>
 						<ul class="footer-links">
-							<li><a href="/proyectos">Proyectos</a></li>
-							<li><a href="/sobre-mi">Sobre mí</a></li>
-							<li><a href="/cotizar">Cotizar</a></li>
+							<li><a href={projectsHref}>{t.layout.nav.projects}</a></li>
+							<li><a href={aboutHref}>{t.layout.nav.about}</a></li>
+							<li><a href={quoteHref}>{t.layout.footer.quoteLink}</a></li>
 							<li>
-								<a href="/go/cv">
+								<a href={cvHref}>
 									<FileText size={15} aria-hidden="true" />
-									<span>CV (PDF)</span>
+									<span>{t.layout.footer.cvLink}</span>
 								</a>
 							</li>
 						</ul>
 					</nav>
 
 					<div>
-						<h2>Canales y tarjeta</h2>
+						<h2>{t.layout.footer.socialHeading}</h2>
 						<ul class="footer-links">
 							<li>
 								<a href="/go/whatsapp" target="_blank" rel="noopener noreferrer">
@@ -174,13 +229,13 @@ const navItems = [
 								</a>
 							</li>
 							<li>
-								<a href="/go/tarjeta">
+								<a href={cardHref}>
 									<IdCard size={15} aria-hidden="true" />
-									<span>Tarjeta</span>
+									<span>{t.layout.footer.cardLink}</span>
 								</a>
 							</li>
 							<li>
-								<a href="/go/contacto">
+								<a href={vcardHref}>
 									<Mail size={15} aria-hidden="true" />
 									<span>vCard</span>
 								</a>
@@ -190,7 +245,7 @@ const navItems = [
 				</div>
 
 				<div class="footer-bottom">
-					<p>© {currentYear} {settings.contactName}. Todos los derechos reservados.</p>
+					<p>© {currentYear} {settings.contactName}. {t.layout.footer.rightsReserved}</p>
 				</div>
 			</div>
 		</footer>

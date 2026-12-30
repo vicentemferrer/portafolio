@@ -1,18 +1,21 @@
 ---
+import { DEFAULT_LOCALE, getDictionary, type Locale } from '../../i18n';
 import type { ProjectMediaItem } from '../../server/repositories/projects.repo';
 
 interface Props {
 	media: ProjectMediaItem[];
 	projectTitle: string;
+	locale?: Locale;
 }
 
-const { media, projectTitle } = Astro.props;
+const { media, projectTitle, locale = DEFAULT_LOCALE } = Astro.props;
+const t = getDictionary(locale);
 ---
 
 {media.length > 0 && (
 	<section class="gallery-section" aria-labelledby="galeria-titulo">
-		<h2 id="galeria-titulo">Capturas del proyecto</h2>
-		<p class="form-hint">Haz clic en cualquier imagen para ampliarla.</p>
+		<h2 id="galeria-titulo">{t.projects.lightbox.heading}</h2>
+		<p class="form-hint">{t.projects.lightbox.hint}</p>
 
 		<div class="gallery-grid">
 			{media.map((item) => {
@@ -24,7 +27,7 @@ const { media, projectTitle } = Astro.props;
 							type="button"
 							class="gallery-trigger"
 							popovertarget={dialogId}
-							aria-label={`Ampliar captura: ${description}`}
+							aria-label={t.projects.lightbox.zoomAriaLabel(description)}
 						>
 							<img
 								src={item.filePath}
@@ -52,7 +55,7 @@ const { media, projectTitle } = Astro.props;
 									popovertarget={dialogId}
 									popovertargetaction="hide"
 								>
-									Cerrar (Esc) ×
+									{t.projects.lightbox.closeBtn}
 								</button>
 							</div>
 							<img

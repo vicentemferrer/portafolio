@@ -41,6 +41,8 @@ export interface GitHubGraphQLRepoData {
 	languages: Array<{ name: string; bytes: number; color: string | null }>;
 	rootPortfolioDoc: RawPortfolioBlob | null;
 	githubPortfolioDoc: RawPortfolioBlob | null;
+	rootPortfolioEnDoc?: RawPortfolioBlob | null;
+	githubPortfolioEnDoc?: RawPortfolioBlob | null;
 }
 
 export interface GitHubGraphQLBatchResult {
@@ -113,6 +115,18 @@ query PortfolioSyncBatch($nodeIds: [ID!]!) {
 					text
 				}
 			}
+			rootPortfolioEnDoc: object(expression: "HEAD:PORTFOLIO.en.md") {
+				... on Blob {
+					oid
+					text
+				}
+			}
+			githubPortfolioEnDoc: object(expression: "HEAD:.github/portfolio.en.md") {
+				... on Blob {
+					oid
+					text
+				}
+			}
 		}
 	}
 }
@@ -134,6 +148,8 @@ interface GraphQLQueryResponse {
 		} | null;
 		rootPortfolioDoc?: { oid?: string | null; text?: string | null } | null;
 		githubPortfolioDoc?: { oid?: string | null; text?: string | null } | null;
+		rootPortfolioEnDoc?: { oid?: string | null; text?: string | null } | null;
+		githubPortfolioEnDoc?: { oid?: string | null; text?: string | null } | null;
 	} | null> | null;
 }
 
@@ -358,6 +374,8 @@ export async function createGitHubAppClient(): Promise<GitHubClientLike> {
 						languages,
 						rootPortfolioDoc: toBlob(node.rootPortfolioDoc),
 						githubPortfolioDoc: toBlob(node.githubPortfolioDoc),
+						rootPortfolioEnDoc: toBlob(node.rootPortfolioEnDoc),
+						githubPortfolioEnDoc: toBlob(node.githubPortfolioEnDoc),
 					});
 				}
 			}

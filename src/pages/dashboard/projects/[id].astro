@@ -10,10 +10,16 @@ import {
 import { resolveProjectCover } from '../../../server/project-cover';
 import {
 	addProjectMediaItem,
+	deleteAdminProjectTranslation,
 	deleteProjectMediaItem,
 	getAdminProjectById,
+	getAdminProjectTranslation,
+	getProjectMediaTranslations,
 	updateAdminProject,
 	updateProjectCoverImage,
+	upsertAdminProjectTranslation,
+	upsertProjectMediaTranslations,
+	type ProjectSyncMode,
 } from '../../../server/repositories/projects.repo';
 import { listAllTechnologies } from '../../../server/repositories/technologies.repo';
 
@@ -29,6 +35,7 @@ if (!project) {
 
 let errorMessage: string | null = null;
 let statusMessage: string | null = null;
+const activeLang = Astro.url.searchParams.get('lang') === 'en' ? 'en' : 'es';
 
 if (project && Astro.request.method === 'POST') {
 	const formData = await Astro.request.formData();
@@ -39,6 +46,64 @@ if (project && Astro.request.method === 'POST') {
 			const input = parseAdminProjectFormData(formData);
 			await updateAdminProject(projectId, input);
 			return Astro.redirect(`/dashboard/projects/${projectId}?ok=guardado`, 303);
+		}
+
+		if (action === 'save_translation') {
+			const syncMode: ProjectSyncMode =
+				formData.get('tr_sync_mode')?.toString() === 'manual_override'
+					? 'manual_override'
+					: 'auto';
+			const highlights = (formData.get('tr_highlights_text')?.toString() ?? '')
+				.split(/\r?\n/)
+				.map((line) => line.trim())
+				.filter((line) => line.length > 0);
+			const tQuote = (formData.get('tr_testimonial_quote')?.toString() ?? '').trim();
+			const tAuthor = (formData.get('tr_testimonial_author')?.toString() ?? '').trim();
+			const tRole = (formData.get('tr_testimonial_role')?.toString() ?? '').trim();
+			const cRoleDetail = (formData.get('tr_contrib_role')?.toString() ?? '').trim();
+			const cTeam = (formData.get('tr_contrib_team')?.toString() ?? '').trim();
+			const cSummary = (formData.get('tr_contrib_summary')?.toString() ?? '').trim();
+			const cItems = (formData.get('tr_contrib_items')?.toString() ?? '')
+				.split(/\r?\n/)
+				.map((line) => line.trim())
+				.filter((line) => line.length > 0);
+
+			await upsertAdminProjectTranslation(projectId, 'en', {
+				syncMode,
+				title: formData.get('tr_title')?.toString() ?? null,
+				tagline: formData.get('tr_tagline')?.toString() ?? null,
+				category: formData.get('tr_category')?.toString() ?? null,
+				role: formData.get('tr_role')?.toString() ?? null,
+				contentMd: formData.get('tr_content_md')?.toString() ?? null,
+				highlights,
+				contributionMeta:
+					cRoleDetail || cTeam || cSummary || cItems.length > 0
+						? {
+								...(cRoleDetail ? { roleDetail: cRoleDetail } : {}),
+								...(cTeam ? { teamContext: cTeam } : {}),
+								...(cSummary ? { summary: cSummary } : {}),
+								...(cItems.length > 0 ? { contributions: cItems } : {}),
+							}
+						: null,
+				testimonial:
+					tQuote && tAuthor ? { quote: tQuote, author: tAuthor, ...(tRole ? { role: tRole } : {}) } : null,
+			});
+
+			const mediaEntries = project.media.map((item) => ({
+				mediaId: item.id,
+				altText: formData.get(`tr_media_alt_${item.id}`)?.toString() ?? '',
+				caption: formData.get(`tr_media_caption_${item.id}`)?.toString() ?? null,
+			}));
+			if (mediaEntries.length > 0) {
+				await upsertProjectMediaTranslations(projectId, 'en', mediaEntries);
+			}
+
+			return Astro.redirect(`/dashboard/projects/${projectId}?lang=en&ok=tr_saved`, 303);
+		}
+
+		if (action === 'delete_translation') {
+			await deleteAdminProjectTranslation(projectId, 'en');
+			return Astro.redirect(`/dashboard/projects/${projectId}?lang=en&ok=tr_deleted`, 303);
 		}
 
 		if (action === 'upload_cover') {
@@ -112,9 +177,17 @@ if (okCode === 'creado') {
 	statusMessage = 'Captura agregada a la galería en formato WebP.';
 } else if (okCode === 'media_del') {
 	statusMessage = 'Captura eliminada de la galería y del almacenamiento.';
+} else if (okCode === 'tr_saved') {
+	statusMessage = 'Traducción al inglés guardada correctamente.';
+} else if (okCode === 'tr_deleted') {
+	statusMessage = 'Traducción al inglés eliminada; /en/projects usará respaldo en español.';
 }
 
-const technologies = await listAllTechnologies();
+const [technologies, enTranslation, enMediaTranslations] = await Promise.all([
+	listAllTechnologies(),
+	project ? getAdminProjectTranslation(projectId, 'en') : Promise.resolve(null),
+	project ? getProjectMediaTranslations(projectId, 'en') : Promise.resolve(new Map()),
+]);
 const selectedTechIds = new Set(project?.technologies.map((t) => t.id) ?? []);
 const resolvedCover = project ? resolveProjectCover(project) : null;
 ---
@@ -143,15 +216,271 @@ const resolvedCover = project ? resolveProjectCover(project) : null;
 				<a
 					slot="actions"
 					class="btn btn-secondary"
-					href={`/proyectos/${project.slug}${project.isPublished ? '' : '?preview=1'}`}
+					href={
+						activeLang === 'en'
+							? `/en/projects/${project.slug}${project.isPublished ? '' : '?preview=1'}`
+							: `/proyectos/${project.slug}${project.isPublished ? '' : '?preview=1'}`
+					}
 					target="_blank"
 					rel="noopener noreferrer"
 				>
 					<Eye size={18} aria-hidden="true" />
-					<span>{project.isPublished ? 'Ver publicado' : 'Vista previa'}</span>
+					<span>
+						{project.isPublished
+							? activeLang === 'en'
+								? 'Ver publicado (EN)'
+								: 'Ver publicado'
+							: 'Vista previa'}
+					</span>
 				</a>
 			</AdminPageHeader>
 
+			<nav aria-label="Idioma editorial del proyecto">
+				<ul class="chip-list">
+					<li>
+						<a
+							class="chip"
+							href={`/dashboard/projects/${project.id}`}
+							aria-current={activeLang === 'es' ? 'page' : undefined}
+						>
+							Español (Base)
+						</a>
+					</li>
+					<li>
+						<a
+							class="chip"
+							href={`/dashboard/projects/${project.id}?lang=en`}
+							aria-current={activeLang === 'en' ? 'page' : undefined}
+						>
+							English (Overlay {enTranslation ? '✓' : '—'})
+						</a>
+					</li>
+				</ul>
+			</nav>
+
+			{activeLang === 'en' ? (
+				<section class="card" aria-labelledby="traduccion-en-titulo">
+					<h2 id="traduccion-en-titulo">Traducción al inglés (/en/projects/{project.slug})</h2>
+					<p class="form-hint" style="margin-bottom: 1rem;">
+						Los campos vacíos hacen fallback automático al contenido base en español. Usa <code>manual_override</code> si quieres proteger esta traducción frente a futuras sincronizaciones de <code>PORTFOLIO.en.md</code>.
+					</p>
+					<form class="form-stack" method="POST" action={`/dashboard/projects/${project.id}?lang=en`}>
+						<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+						<input type="hidden" name="action" value="save_translation" />
+
+						<div class="admin-form-grid">
+							<div class="form-field">
+								<label for="tr-title">Título (EN)</label>
+								<input
+									id="tr-title"
+									class="input"
+									type="text"
+									name="tr_title"
+									value={enTranslation?.title ?? ''}
+									placeholder={project.title}
+								/>
+							</div>
+
+							<div class="form-field">
+								<label for="tr-sync">Modo de sincronización (EN)</label>
+								<select id="tr-sync" class="select" name="tr_sync_mode">
+									<option value="auto" selected={(enTranslation?.syncMode ?? 'auto') === 'auto'}>
+										auto (PORTFOLIO.en.md actualiza campos)
+									</option>
+									<option
+										value="manual_override"
+										selected={enTranslation?.syncMode === 'manual_override'}
+									>
+										manual_override (Protegido frente a sync EN)
+									</option>
+								</select>
+							</div>
+
+							<div class="form-field">
+								<label for="tr-category">Categoría (EN)</label>
+								<input
+									id="tr-category"
+									class="input"
+									type="text"
+									name="tr_category"
+									value={enTranslation?.category ?? ''}
+									placeholder={project.category}
+								/>
+							</div>
+
+							<div class="form-field">
+								<label for="tr-role">Rol (EN)</label>
+								<input
+									id="tr-role"
+									class="input"
+									type="text"
+									name="tr_role"
+									value={enTranslation?.role ?? ''}
+									placeholder={project.role}
+								/>
+							</div>
+						</div>
+
+						<div class="form-field">
+							<label for="tr-tagline">Bajada corta (EN)</label>
+							<input
+								id="tr-tagline"
+								class="input"
+								type="text"
+								name="tr_tagline"
+								value={enTranslation?.tagline ?? ''}
+								placeholder={project.tagline}
+							/>
+						</div>
+
+						<div class="form-field">
+							<label for="tr-md">Contenido Markdown (EN)</label>
+							<textarea
+								id="tr-md"
+								class="textarea"
+								name="tr_content_md"
+								rows="10"
+								placeholder="## The problem&#10;..."
+							>{enTranslation?.contentMd ?? ''}</textarea>
+						</div>
+
+						<div class="form-field">
+							<label for="tr-highlights">Logros / impacto en inglés (uno por línea)</label>
+							<textarea
+								id="tr-highlights"
+								class="textarea"
+								name="tr_highlights_text"
+								rows="3"
+							>{enTranslation?.highlights.join('\n') ?? ''}</textarea>
+						</div>
+
+						<fieldset class="quote-fieldset">
+							<legend>Aporte en colaboración (EN opcional)</legend>
+							<div class="admin-form-grid">
+								<div class="form-field">
+									<label for="tr-c-role">Rol específico (EN)</label>
+									<input
+										id="tr-c-role"
+										class="input"
+										type="text"
+										name="tr_contrib_role"
+										value={enTranslation?.contributionMeta?.roleDetail ?? ''}
+									/>
+								</div>
+								<div class="form-field">
+									<label for="tr-c-team">Contexto de equipo (EN)</label>
+									<input
+										id="tr-c-team"
+										class="input"
+										type="text"
+										name="tr_contrib_team"
+										value={enTranslation?.contributionMeta?.teamContext ?? ''}
+									/>
+								</div>
+							</div>
+							<div class="form-field">
+								<label for="tr-c-summary">Resumen de aporte (EN)</label>
+								<textarea id="tr-c-summary" class="textarea" name="tr_contrib_summary" rows="2">{enTranslation?.contributionMeta?.summary ?? ''}</textarea>
+							</div>
+							<div class="form-field">
+								<label for="tr-c-items">Aportes principales (uno por línea)</label>
+								<textarea id="tr-c-items" class="textarea" name="tr_contrib_items" rows="3">{enTranslation?.contributionMeta?.contributions?.join('\n') ?? ''}</textarea>
+							</div>
+						</fieldset>
+
+						<fieldset class="quote-fieldset">
+							<legend>Testimonio (EN opcional)</legend>
+							<div class="admin-form-grid">
+								<div class="form-field">
+									<label for="tr-t-author">Autor</label>
+									<input
+										id="tr-t-author"
+										class="input"
+										type="text"
+										name="tr_testimonial_author"
+										value={enTranslation?.testimonial?.author ?? ''}
+									/>
+								</div>
+								<div class="form-field">
+									<label for="tr-t-role">Cargo / rol (EN)</label>
+									<input
+										id="tr-t-role"
+										class="input"
+										type="text"
+										name="tr_testimonial_role"
+										value={enTranslation?.testimonial?.role ?? ''}
+									/>
+								</div>
+							</div>
+							<div class="form-field">
+								<label for="tr-t-quote">Cita (EN)</label>
+								<textarea id="tr-t-quote" class="textarea" name="tr_testimonial_quote" rows="2">{enTranslation?.testimonial?.quote ?? ''}</textarea>
+							</div>
+						</fieldset>
+
+						{project.media.length > 0 && (
+							<fieldset class="quote-fieldset">
+								<legend>Textos de galería (EN opcional)</legend>
+								<div class="form-stack">
+									{project.media.map((item) => {
+										const mediaTr = enMediaTranslations.get(item.id);
+										return (
+											<div class="card-elevated admin-form-grid" style="align-items: center;">
+												<div class="form-field">
+													<label for={`tr-media-alt-${item.id}`}>
+														Alt EN — {item.caption || item.altText}
+													</label>
+													<input
+														id={`tr-media-alt-${item.id}`}
+														class="input"
+														type="text"
+														name={`tr_media_alt_${item.id}`}
+														value={mediaTr?.altText ?? ''}
+														placeholder={item.altText}
+													/>
+												</div>
+												<div class="form-field">
+													<label for={`tr-media-cap-${item.id}`}>Leyenda EN (opcional)</label>
+													<input
+														id={`tr-media-cap-${item.id}`}
+														class="input"
+														type="text"
+														name={`tr_media_caption_${item.id}`}
+														value={mediaTr?.caption ?? ''}
+														placeholder={item.caption ?? ''}
+													/>
+												</div>
+											</div>
+										);
+									})}
+								</div>
+							</fieldset>
+						)}
+
+						<div class="actions-row">
+							<button class="btn btn-primary" type="submit">
+								<Save size={18} aria-hidden="true" />
+								<span>Guardar traducción EN</span>
+							</button>
+						</div>
+					</form>
+
+					{enTranslation && (
+						<form
+							method="POST"
+							action={`/dashboard/projects/${project.id}?lang=en`}
+							style="margin-top: 1rem;"
+						>
+							<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+							<input type="hidden" name="action" value="delete_translation" />
+							<button class="btn btn-danger" type="submit">
+								<Trash size={16} aria-hidden="true" />
+								<span>Eliminar traducción EN</span>
+							</button>
+						</form>
+					)}
+				</section>
+			) : (
 			<section class="card" aria-labelledby="datos-editoriales-titulo">
 				<h2 id="datos-editoriales-titulo">Datos editoriales y SEO</h2>
 				<form class="form-stack" method="POST" action={`/dashboard/projects/${project.id}`}>
@@ -438,6 +767,7 @@ const resolvedCover = project ? resolveProjectCover(project) : null;
 					</ul>
 				)}
 			</section>
+			)}
 		</div>
 	)}
 </AdminLayout>

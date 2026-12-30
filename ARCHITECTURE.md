@@ -70,7 +70,7 @@ flowchart LR
 	AdminUI --> Repos
 	SyncSvc --> Repos
 
-	Repos --> DB[("MySQL 8.4.3\nportafolio (14 tablas)")]
+	Repos --> DB[("MySQL 8.4.3\nportafolio (17 tablas)")]
 	GoMedia --> Storage[("storage/\nWebP + CV PDF")]
 	MediaSvc --> Storage
 	Contact -. "Async <= 3000ms\n(no bloqueante)" .-> Webhook["Webhook Privado\nntfy / Telegram / Discord"]
@@ -86,18 +86,20 @@ portfolio/
 ├── docs/                               # Especificaciones técnicas modulares (v2.1)
 │   ├── README.md                       # Índice de documentación
 │   ├── DESIGN_SYSTEM.md                # Paleta Identidad VF, tokens, WCAG AA/AAA y Zero-JS
-│   ├── DATABASE.md                     # ERD de 14 tablas, diccionario y parches SQL v2.1
+│   ├── DATABASE.md                     # ERD de 17 tablas, diccionario y parches SQL v2.1/v2.2
 │   ├── ROUTES_AND_API.md               # Árbol de rutas, matriz HTTP y reglas por vista
 │   ├── SECURITY_AND_SYNC.md            # OWASP, auth, media seguro y GitHub App Sync
 │   └── ROADMAP.md                      # Plan en 2 Hitos, ADRs v2.1 y hallazgos iniciales
 ├── database/
-│   ├── schema.sql                      # Esquema SQL definitivo (14 tablas)
+│   ├── schema.sql                      # Esquema SQL definitivo (17 tablas)
 │   └── seeds/                          # create-admin.mjs (bcryptjs) y dev-seed.mjs (limpio)
 ├── storage/                            # Persistente externo (ignorado en Git)
 │   ├── media/projects/                 # Imágenes WebP
 │   └── documents/                      # PDF activo del CV
 ├── src/
 │   ├── styles/                         # tokens.css · base.css · components.css · admin.css
+│   ├── i18n/                           # config.ts · routes.ts · dictionaries/es.ts · dictionaries/en.ts
+│   ├── views/                          # Vistas públicas reutilizables parametrizadas por locale
 │   ├── layouts/                        # PublicLayout · MinimalCardLayout · AdminLayout
 │   ├── components/                     # public/ · admin/ · ui/
 │   ├── server/                         # db.ts · auth.ts · security.ts · media.ts · repositories/ · github/
@@ -116,7 +118,7 @@ portfolio/
 | Pilar | Resumen Clave | Especificación Completa |
 | :--- | :--- | :--- |
 | **Diseño y Frontend** | Paleta oscura **Identidad VF**, `.title-3d` solo en `<h1>`, menú móvil `<details>` (`Menú ☰`), Lightbox `popover="auto"`, WCAG AA/AAA (`>= 44×44px`, `>= 16px`, sin CAPTCHA). | [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md) |
-| **Base de Datos** | 14 tablas normalizadas (`login_attempts` incluida), transacción anti-bucles para cambio de `slug` con `ROLLBACK` y CTE normalizada con `NULLIF` para `/sobre-mi`. | [docs/DATABASE.md](./docs/DATABASE.md) |
+| **Base de Datos** | 17 tablas normalizadas (`login_attempts` y tablas overlay i18n incluidas), transacción anti-bucles para cambio de `slug` con `ROLLBACK` y CTE normalizada con `NULLIF` para `/sobre-mi`. | [docs/DATABASE.md](./docs/DATABASE.md) |
 | **Rutas y Endpoints** | Sitio público, `/go/*` (`302`, `inline`/`attachment`, vCard `.vcf`, tarjeta QR), `/media/[...path]` inmutable, `/robots.txt`, `/sitemap.xml`, `/health`, `POST /api/contacto` (`303`), `/login`, `/logout` y panel `/dashboard/*`. | [docs/ROUTES_AND_API.md](./docs/ROUTES_AND_API.md) |
 | **Seguridad y Sync** | Cabeceras OWASP, cookie HMAC-SHA256 con huella parcial de `password_hash`, CSRF + `Origin`/`Host`, sanitización Markdown, *magic bytes* WebP/PDF y motor GitHub App (`GET_LOCK`, `PORTFOLIO.md` → `.github/portfolio.md`). | [docs/SECURITY_AND_SYNC.md](./docs/SECURITY_AND_SYNC.md) |
 | **Hoja de Ruta y ADRs** | Entrega en 2 Hitos (5 fases), los 11 overrides consolidados del Anexo v2.1 y hallazgos iniciales del repositorio. | [docs/ROADMAP.md](./docs/ROADMAP.md) |

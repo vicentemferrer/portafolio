@@ -1,0 +1,346 @@
+---
+import { ArrowLeft, ArrowRight, ExternalLink, Lock } from '@lucide/astro';
+import GalleryLightbox from '../components/public/GalleryLightbox.astro';
+import SocialIcon from '../components/ui/SocialIcon.astro';
+import StatusMessages from '../components/ui/StatusMessages.astro';
+import { getDictionary, localizedPath, type Locale } from '../i18n';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { toSafeHexColor } from '../server/http';
+import { renderSafeMarkdown } from '../server/markdown';
+import {
+	resolveProjectBySlug,
+	type SlugResolutionResult,
+} from '../server/repositories/projects.repo';
+import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
+
+interface Props {
+	locale: Locale;
+	resolution?: SlugResolutionResult;
+}
+
+const { locale, resolution: providedResolution } = Astro.props;
+const t = getDictionary(locale);
+const projectsHref = localizedPath('projects', locale);
+const quoteHref = localizedPath('quote', locale);
+const homeHref = localizedPath('home', locale);
+const cardHref = localizedPath('card', locale);
+
+const rawSlug = Astro.params.slug ?? '';
+const allowDraftPreview =
+	Boolean(Astro.locals.adminUser) && Astro.url.searchParams.get('preview') === '1';
+
+const [resolution, rawSettings] = await Promise.all([
+	providedResolution
+		? Promise.resolve(providedResolution)
+		: resolveProjectBySlug(rawSlug, { allowDraftPreview, locale }),
+	getSiteSettingsSafe(),
+]);
+
+if (resolution.kind === 'not_found') {
+	Astro.response.status = 404;
+}
+
+const project = resolution.kind === 'found' ? resolution.project : null;
+const isDraftPreview = resolution.kind === 'found' ? resolution.isDraftPreview : false;
+const showUntranslatedNotice = Boolean(project && locale !== 'es' && !project.isTranslated);
+const safeContentHtml = project ? renderSafeMarkdown(project.contentMd) : '';
+const hasContributionBlock = Boolean(
+	project && project.sourceType === 'contribution' && project.contributionMeta,
+);
+const whatsappUrl = project
+	? buildWhatsAppUrl(
+			rawSettings.contactWhatsapp,
+			t.projects.detail.whatsappPrefill(project.title),
+		)
+	: null;
+const privateRepoLabel =
+	locale === 'en'
+		? 'Private code (repository link hidden).'
+		: 'Código privado (sin enlace público).';
+---
+
+{project ? (
+	<PublicLayout
+		locale={locale}
+		title={t.projects.detail.metaTitle(project.title)}
+		description={project.tagline}
+		ogImage={project.coverImagePath ?? undefined}
+		canonicalPath={localizedPath('projectDetail', locale, { slug: project.slug })}
+		settings={rawSettings}
+		noindex={isDraftPreview}
+		currentPath={projectsHref}
+	>
+		<section class="section-block">
+			<div class="container">
+				<StatusMessages
+					warningMessage={
+						isDraftPreview
+							? t.projects.detail.draftPreviewWarning
+							: showUntranslatedNotice
+								? t.projects.detail.untranslatedNotice
+								: null
+					}
+				/>
+
+				<nav aria-label={t.projects.detail.breadcrumb}>
+					<a class="breadcrumb" href={projectsHref}>
+						<ArrowLeft size={17} aria-hidden="true" />
+						<span>{t.projects.detail.breadcrumb}</span>
+					</a>
+				</nav>
+
+				<span class="eyebrow">{project.category} // {t.projects.detail.eyebrowSuffix}</span>
+				<h1 class="title-3d">{project.title}</h1>
+				<p class="lead">{project.tagline}</p>
+
+				<details class="accordion mobile-specs-accordion">
+					<summary>{t.projects.detail.factsHeading}</summary>
+					<div class="accordion-body">
+						<dl class="specs-list">
+							{project.clientName && (
+								<div class="specs-row">
+									<dt>{t.projects.detail.factClient}</dt>
+									<dd>{project.clientName}</dd>
+								</div>
+							)}
+							<div class="specs-row">
+								<dt>{t.projects.detail.factRole}</dt>
+								<dd>{project.role}</dd>
+							</div>
+							<div class="specs-row">
+								<dt>{t.projects.detail.factStatus}</dt>
+								<dd>{t.projects.detail.statusLabels[project.status]}</dd>
+							</div>
+							{project.highlights.length > 0 && (
+								<div class="specs-row">
+									<dt>{t.projects.detail.highlightsHeading}</dt>
+									<dd>{project.highlights.join(' · ')}</dd>
+								</div>
+							)}
+						</dl>
+
+						{project.technologies.length > 0 && (
+							<ul class="chip-list" style="margin-top: 1rem;" aria-label={t.projects.detail.factTechs}>
+								{project.technologies.map((tech) => {
+									const colorHex = toSafeHexColor(tech.colorHex);
+									return (
+										<li>
+											<a
+												class={colorHex ? 'chip tech-accent' : 'chip'}
+												style={colorHex ? `--tech-color: ${colorHex};` : undefined}
+												href={`${projectsHref}?tech=${encodeURIComponent(tech.slug)}`}
+											>
+												{tech.name}
+											</a>
+										</li>
+									);
+								})}
+							</ul>
+						)}
+
+						<div class="actions-row" style="margin-top: 1rem;">
+							{project.liveUrl && (
+								<a
+									class="btn btn-primary"
+									href={project.liveUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									<span>{t.projects.detail.liveDemoBtn}</span>
+									<ExternalLink size={17} aria-hidden="true" />
+								</a>
+							)}
+							{project.showRepoLink && project.repoUrl ? (
+								<a
+									class="btn btn-secondary"
+									href={project.repoUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									<SocialIcon brand="github" size={17} />
+									<span>{t.projects.detail.viewRepoBtn}</span>
+								</a>
+							) : (
+								<span class="form-hint">
+									<Lock size={14} aria-hidden="true" /> {privateRepoLabel}
+								</span>
+							)}
+						</div>
+					</div>
+				</details>
+
+				<div class="case-study-grid">
+					<article>
+						<div class="prose-content" set:html={safeContentHtml} />
+
+						{hasContributionBlock && project.contributionMeta && (
+							<section class="contribution-box" aria-labelledby="mi-aporte-titulo">
+								<h2 id="mi-aporte-titulo">{t.projects.detail.contributionHeading}</h2>
+								{project.contributionMeta.roleDetail && (
+									<p><strong>{t.projects.detail.contributionRole}:</strong> {project.contributionMeta.roleDetail}</p>
+								)}
+								{project.contributionMeta.teamContext && (
+									<p>{project.contributionMeta.teamContext}</p>
+								)}
+								{project.contributionMeta.summary && <p>{project.contributionMeta.summary}</p>}
+								{project.contributionMeta.contributions &&
+									project.contributionMeta.contributions.length > 0 && (
+										<ul>
+											{project.contributionMeta.contributions.map((item) => (
+												<li>{item}</li>
+											))}
+										</ul>
+									)}
+							</section>
+						)}
+
+						<GalleryLightbox media={project.media} projectTitle={project.title} locale={locale} />
+					</article>
+
+					<aside class="desktop-specs-aside" aria-label={t.projects.detail.factsHeading}>
+						<div class="card">
+							<h2>{t.projects.detail.factsHeading}</h2>
+							<dl class="specs-list">
+								{project.clientName && (
+									<div class="specs-row">
+										<dt>{t.projects.detail.factClient}</dt>
+										<dd>{project.clientName}</dd>
+									</div>
+								)}
+								<div class="specs-row">
+									<dt>{t.projects.detail.factRole}</dt>
+									<dd>{project.role}</dd>
+								</div>
+								<div class="specs-row">
+									<dt>{t.projects.detail.factStatus}</dt>
+									<dd>{t.projects.detail.statusLabels[project.status]}</dd>
+								</div>
+								{project.highlights.length > 0 && (
+									<div class="specs-row">
+										<dt>{t.projects.detail.highlightsHeading}</dt>
+										<dd>
+											<ul style="margin: 0.25rem 0 0; padding-left: 1.15rem;">
+												{project.highlights.map((item) => (
+													<li>{item}</li>
+												))}
+											</ul>
+										</dd>
+									</div>
+								)}
+							</dl>
+
+							{project.technologies.length > 0 && (
+								<div style="margin-top: 1.25rem;">
+									<h3 class="filter-label" style="margin: 0;">{t.projects.detail.factTechs}</h3>
+									<ul class="chip-list" style="margin-top: 0.5rem;">
+										{project.technologies.map((tech) => {
+											const colorHex = toSafeHexColor(tech.colorHex);
+											return (
+												<li>
+													<a
+														class={colorHex ? 'chip tech-accent' : 'chip'}
+														style={colorHex ? `--tech-color: ${colorHex};` : undefined}
+														href={`${projectsHref}?tech=${encodeURIComponent(tech.slug)}`}
+													>
+														{tech.name}
+													</a>
+												</li>
+											);
+										})}
+									</ul>
+								</div>
+							)}
+
+							<div class="form-stack" style="margin-top: 1.25rem;">
+								{project.liveUrl && (
+									<a
+										class="btn btn-primary"
+										href={project.liveUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										<span>{t.projects.detail.liveDemoBtn}</span>
+										<ExternalLink size={17} aria-hidden="true" />
+									</a>
+								)}
+
+								{project.showRepoLink && project.repoUrl ? (
+									<a
+										class="btn btn-secondary"
+										href={project.repoUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										<SocialIcon brand="github" size={17} />
+										<span>{t.projects.detail.viewRepoBtn}</span>
+									</a>
+								) : (
+									<p class="form-hint" style="display: flex; align-items: center; gap: 0.4rem;">
+										<Lock size={15} aria-hidden="true" />
+										<span>{privateRepoLabel}</span>
+									</p>
+								)}
+							</div>
+						</div>
+
+						{project.testimonial && (
+							<figure class="testimonial-card">
+								<blockquote>
+									<p style="margin-bottom: 0;">“{project.testimonial.quote}”</p>
+								</blockquote>
+								<figcaption class="testimonial-author">
+									— <cite>{project.testimonial.author}</cite>
+									{project.testimonial.role ? `, ${project.testimonial.role}` : ''}
+								</figcaption>
+							</figure>
+						)}
+					</aside>
+				</div>
+
+				<div class="card callout-banner" style="margin-top: 2rem;">
+					<div class="callout-banner-copy">
+						<h2>{t.projects.detail.ctaTitle}</h2>
+						<p>{t.projects.detail.ctaBody}</p>
+					</div>
+					<div class="actions-row">
+						<a class="btn btn-primary" href={quoteHref}>
+							<span>{t.projects.detail.ctaQuoteBtn}</span>
+							<ArrowRight size={17} aria-hidden="true" />
+						</a>
+						<a
+							class="btn btn-secondary"
+							href={whatsappUrl ?? cardHref}
+							target={whatsappUrl ? '_blank' : undefined}
+							rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+						>
+							<SocialIcon brand="whatsapp" size={18} />
+							<span>{t.projects.detail.ctaWhatsappBtn}</span>
+						</a>
+					</div>
+				</div>
+			</div>
+		</section>
+	</PublicLayout>
+) : (
+	<PublicLayout
+		locale={locale}
+		title={t.projects.detail.notFoundTitle}
+		description={t.projects.detail.notFoundBody}
+		noindex={true}
+		currentPath={projectsHref}
+	>
+		<section class="error-shell">
+			<div class="container">
+				<div class="error-card">
+					<span class="eyebrow">ERROR 404 // {t.projects.detail.eyebrowSuffix}</span>
+					<h1 class="title-3d">{t.projects.detail.notFoundHeading}</h1>
+					<p>{t.projects.detail.notFoundBody}</p>
+					<div class="actions-row">
+						<a class="btn btn-primary" href={projectsHref}>{t.projects.detail.backToCatalogBtn}</a>
+						<a class="btn btn-secondary" href={homeHref}>{t.errors.notFound.homeBtn}</a>
+					</div>
+				</div>
+			</div>
+		</section>
+	</PublicLayout>
+)}

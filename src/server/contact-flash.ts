@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { DEFAULT_LOCALE, isLocale, type Locale } from '../i18n/config';
 import { parseCookieHeader } from './auth';
 import type { ContactChannel } from './repositories/inquiries.repo';
 import { getServerEnv } from './security';
@@ -26,15 +27,31 @@ export interface ContactFormValues {
 	project_types: string[];
 }
 
-export type ContactFlashTarget = '/' | '/cotizar' | '/gracias';
+export type ContactSemanticTarget = 'home' | 'quote' | 'thanks';
+export type LegacyContactFlashTarget = '/' | '/cotizar' | '/gracias';
+export type ContactFlashTarget = ContactSemanticTarget | LegacyContactFlashTarget;
 
 export interface ContactFlashState {
-	target: ContactFlashTarget;
+	target: ContactSemanticTarget | LegacyContactFlashTarget;
+	locale?: Locale;
 	sent?: boolean;
 	senderName?: string;
 	errorCode?: ContactErrorCode;
 	fieldErrors?: ContactFieldErrors;
 	values?: ContactFormValues;
+}
+
+export function normalizeFlashTarget(raw: unknown): ContactSemanticTarget | null {
+	if (raw === 'home' || raw === '/') {
+		return 'home';
+	}
+	if (raw === 'quote' || raw === '/cotizar' || raw === '/en/quote') {
+		return 'quote';
+	}
+	if (raw === 'thanks' || raw === '/gracias' || raw === '/en/thanks') {
+		return 'thanks';
+	}
+	return null;
 }
 
 const FLASH_TOKEN_RE = /^([A-Za-z0-9_-]+)\.([a-f0-9]{64})$/;
@@ -95,14 +112,15 @@ function normalizeValuesForCookie(values?: ContactFormValues): ContactFormValues
 	};
 }
 
-// Serializa y firma estado flash efímero (sin query params en la URL ni pérdida de datos escritos).
+// Serializa y firma estado flash efímero (claves semánticas + locale, sin query params en URL).
 export function buildContactFlashCookieHeader(state: ContactFlashState, isSecure: boolean): string {
-	const safeTarget: ContactFlashTarget =
-		state.target === '/cotizar' || state.target === '/gracias' ? state.target : '/';
+	const safeTarget: ContactSemanticTarget = normalizeFlashTarget(state.target) ?? 'home';
+	const safeLocale: Locale = isLocale(state.locale) ? state.locale : DEFAULT_LOCALE;
 	const cleanSenderName = state.senderName?.trim().slice(0, 120);
 
 	const payload: ContactFlashState = {
 		target: safeTarget,
+		locale: safeLocale,
 		sent: Boolean(state.sent) || undefined,
 		senderName: cleanSenderName ? cleanSenderName : undefined,
 		errorCode: state.errorCode,
@@ -182,10 +200,11 @@ function sanitizeParsedValues(raw: unknown): ContactFormValues | undefined {
 	};
 }
 
-// Verifica firma HMAC-SHA256 de la cookie flash y retorna estado tipado para la vista destino.
+// Verifica firma HMAC-SHA256 de la cookie flash y retorna estado tipado para la vista y locale destino.
 export function parseContactFlashFromCookieHeader(
 	cookieHeader: string | null,
 	expectedTarget?: ContactFlashTarget,
+	expectedLocale?: Locale,
 ): ContactFlashState | null {
 	const rawToken = parseCookieHeader(cookieHeader, CONTACT_FLASH_COOKIE_NAME);
 	if (!rawToken) {
@@ -211,10 +230,17 @@ export function parseContactFlashFromCookieHeader(
 			string,
 			unknown
 		>;
-		if (parsed.target !== '/' && parsed.target !== '/cotizar' && parsed.target !== '/gracias') {
+		const parsedTarget = normalizeFlashTarget(parsed.target);
+		if (!parsedTarget) {
 			return null;
 		}
-		if (expectedTarget && parsed.target !== expectedTarget) {
+		const normalizedExpected = expectedTarget ? normalizeFlashTarget(expectedTarget) : null;
+		if (normalizedExpected && parsedTarget !== normalizedExpected) {
+			return null;
+		}
+
+		const parsedLocale: Locale = isLocale(parsed.locale) ? parsed.locale : DEFAULT_LOCALE;
+		if (expectedLocale && parsedLocale !== expectedLocale) {
 			return null;
 		}
 
@@ -230,7 +256,8 @@ export function parseContactFlashFromCookieHeader(
 				: undefined;
 
 		return {
-			target: parsed.target,
+			target: parsedTarget,
+			locale: parsedLocale,
 			sent: parsed.sent === true,
 			senderName,
 			errorCode,
@@ -240,4 +267,23 @@ export function parseContactFlashFromCookieHeader(
 	} catch {
 		return null;
 	}
+}
+
+// Lee y limpia la cookie flash en la cabecera de respuesta del endpoint/página SSR.
+export function consumeContactFlash(
+	request: Request,
+	responseHeaders: Headers,
+	expectedTarget: ContactFlashTarget,
+	expectedLocale?: Locale,
+): ContactFlashState | null {
+	const flash = parseContactFlashFromCookieHeader(
+		request.headers.get('cookie'),
+		expectedTarget,
+		expectedLocale,
+	);
+	if (flash) {
+		responseHeaders.append('Set-Cookie', clearContactFlashCookieHeader(isSecureRequest(request)));
+		responseHeaders.set('Cache-Control', 'no-store');
+	}
+	return flash;
 }

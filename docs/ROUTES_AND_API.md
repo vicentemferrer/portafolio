@@ -22,6 +22,12 @@
 ├── /sobre-mi                       # Biografía, proceso en 4 pasos, CV y lenguajes reales clicables
 ├── /cotizar                        # Formulario guiado + contacto directo + FAQ (<details>)
 ├── /gracias                        # Confirmación de envío (te contactaré a la brevedad + inicio/proyectos)
+├── /en                             # Versión en inglés (wrappers hacia src/views/*.astro con locale="en")
+│   ├── /en/projects                # Catálogo EN (?category=... & ?tech=...)
+│   ├── /en/projects/[slug]         # Caso de estudio EN (301 conservando /en/projects/...)
+│   ├── /en/about                   # Perfil EN + CV ?lang=en
+│   ├── /en/quote                   # Formulario de cotización EN
+│   └── /en/thanks                  # Confirmación post-envío EN
 │
 ├── /go                             # Módulo de enlaces cortos, CV y tarjeta digital
 │   ├── /go/cv                      # PDF activo (inline por defecto; attachment con ?download=1)

@@ -1,11 +1,20 @@
 import type { APIRoute } from 'astro';
 import {
+	DEFAULT_LOCALE,
+	detectLocaleFromPath,
+	getDictionary,
+	localizedPath,
+	normalizeLocale,
+	type Locale,
+} from '../../i18n';
+import {
 	buildContactFlashCookieHeader,
 	isSecureRequest,
+	normalizeFlashTarget,
 	type ContactFieldErrors,
 	type ContactFlashState,
-	type ContactFlashTarget,
 	type ContactFormValues,
+	type ContactSemanticTarget,
 } from '../../server/contact-flash';
 import type { DbPoolLike } from '../../server/db';
 import {
@@ -30,24 +39,35 @@ export interface ContactHandlerDeps {
 	nowMs?: number;
 }
 
-function cleanRedirectPath(target: ContactFlashTarget): string {
-	if (target === '/gracias') {
-		return '/gracias';
+function resolveRedirectLocation(target: ContactSemanticTarget, locale: Locale): string {
+	if (target === 'thanks') {
+		return localizedPath('thanks', locale);
 	}
-	return target === '/' ? '/#contacto' : '/cotizar';
+	if (target === 'quote') {
+		return localizedPath('quote', locale);
+	}
+	return localizedPath('home', locale, { hash: 'contacto' });
 }
 
 function redirectWithFlash(
-	target: ContactFlashTarget,
-	state: ContactFlashState,
+	target: ContactSemanticTarget,
+	locale: Locale,
+	state: Omit<ContactFlashState, 'target' | 'locale'>,
 	isSecure: boolean,
 ): Response {
 	return new Response(null, {
 		status: 303,
 		headers: {
-			Location: cleanRedirectPath(target),
+			Location: resolveRedirectLocation(target, locale),
 			'Cache-Control': 'no-store',
-			'Set-Cookie': buildContactFlashCookieHeader(state, isSecure),
+			'Set-Cookie': buildContactFlashCookieHeader(
+				{
+					...state,
+					target,
+					locale,
+				},
+				isSecure,
+			),
 		},
 	});
 }
@@ -73,45 +93,47 @@ function sanitizeProjectTypes(values: FormDataEntryValue[]): string[] {
 	return result;
 }
 
-function validateContactFields(values: ContactFormValues, rawChannel: string): ContactFieldErrors {
+function validateContactFields(
+	values: ContactFormValues,
+	rawChannel: string,
+	locale: Locale,
+): ContactFieldErrors {
+	const msg = getDictionary(locale).contact.validation;
 	const fieldErrors: ContactFieldErrors = {};
 
 	if (values.name.length < 2) {
-		fieldErrors.name = 'Ingresa tu nombre completo (al menos 2 caracteres).';
+		fieldErrors.name = msg.nameMin;
 	} else if (values.name.length > 120) {
-		fieldErrors.name = 'El nombre no puede superar los 120 caracteres.';
+		fieldErrors.name = msg.nameMax;
 	}
 
 	if (!ALLOWED_CHANNELS.has(rawChannel as ContactChannel)) {
-		fieldErrors.contact_channel = 'Selecciona un canal de contacto válido.';
+		fieldErrors.contact_channel = msg.channelInvalid;
 	}
 
 	if (values.contact_info.length < 3) {
-		fieldErrors.contact_info =
-			'Ingresa tu teléfono, WhatsApp o correo (al menos 3 caracteres).';
+		fieldErrors.contact_info = msg.contactInfoMin;
 	} else if (values.contact_info.length > 190) {
-		fieldErrors.contact_info = 'El dato de contacto no puede superar los 190 caracteres.';
+		fieldErrors.contact_info = msg.contactInfoMax;
 	} else if (rawChannel === 'email' && !BASIC_EMAIL_RE.test(values.contact_info)) {
-		fieldErrors.contact_info =
-			'Elegiste correo electrónico: ingresa una dirección válida (ej: nombre@correo.cl).';
+		fieldErrors.contact_info = msg.contactInfoEmail;
 	} else if (
 		(rawChannel === 'whatsapp' || rawChannel === 'phone') &&
 		(values.contact_info.match(/\d/g) ?? []).length < 7
 	) {
-		fieldErrors.contact_info =
-			'Ingresa un número válido de teléfono o WhatsApp (al menos 7 dígitos).';
+		fieldErrors.contact_info = msg.contactInfoPhone;
 	}
 
 	if (values.message.length < 5) {
-		fieldErrors.message = 'Cuéntame brevemente qué necesitas (mínimo 5 caracteres).';
+		fieldErrors.message = msg.messageMin;
 	} else if (values.message.length > 2500) {
-		fieldErrors.message = 'El mensaje no puede superar los 2.500 caracteres.';
+		fieldErrors.message = msg.messageMax;
 	}
 
 	return fieldErrors;
 }
 
-// Procesa solicitudes de / y /cotizar con defensas anti-spam, validación por campo y PRG limpio sin querystring.
+// Procesa solicitudes de / /cotizar /en /en/quote con defensas anti-spam y PRG 303 localizado.
 export async function processContactRequest(
 	request: Request,
 	clientAddress?: string,
@@ -123,16 +145,30 @@ export async function processContactRequest(
 	try {
 		formData = await request.formData();
 	} catch {
-		return redirectWithFlash('/', { target: '/', errorCode: 'datos_invalidos' }, isSecure);
+		return redirectWithFlash('home', DEFAULT_LOCALE, { errorCode: 'datos_invalidos' }, isSecure);
 	}
 
-	const sanitizedReturn = sanitizeReturnPath(formData.get('return_to')?.toString());
-	const returnTo: '/' | '/cotizar' = sanitizedReturn === '/cotizar' ? '/cotizar' : '/';
+	const rawReturnTo = formData.get('return_to')?.toString() ?? '';
+	const rawFormSource = formData.get('form_source')?.toString() ?? '';
+	const rawLocale = formData.get('locale')?.toString();
+	const inferredLocale = rawReturnTo ? detectLocaleFromPath(rawReturnTo) : DEFAULT_LOCALE;
+	const locale: Locale = rawLocale
+		? normalizeLocale(rawLocale, inferredLocale)
+		: inferredLocale;
+
+	const sourceTarget = normalizeFlashTarget(rawFormSource);
+	const sanitizedLegacy = sanitizeReturnPath(rawReturnTo);
+	const returnTarget: ContactSemanticTarget =
+		sourceTarget === 'quote' || sourceTarget === 'home'
+			? sourceTarget
+			: sanitizedLegacy === '/cotizar' || rawReturnTo === '/en/quote'
+				? 'quote'
+				: 'home';
 
 	const honeypot = (formData.get('website_url')?.toString() ?? '').trim();
 	if (honeypot.length > 0) {
 		// Rechazo silencioso para bots que llenan el campo trampa accesible.
-		return redirectWithFlash('/gracias', { target: '/gracias', sent: true }, isSecure);
+		return redirectWithFlash('thanks', locale, { sent: true }, isSecure);
 	}
 
 	const name = (formData.get('name')?.toString() ?? '').trim();
@@ -160,9 +196,9 @@ export async function processContactRequest(
 	});
 	if (!tokenCheck.valid) {
 		return redirectWithFlash(
-			returnTo,
+			returnTarget,
+			locale,
 			{
-				target: returnTo,
 				errorCode: 'tiempo_invalido',
 				values: preservedValues,
 			},
@@ -170,12 +206,12 @@ export async function processContactRequest(
 		);
 	}
 
-	const fieldErrors = validateContactFields(preservedValues, rawChannel);
+	const fieldErrors = validateContactFields(preservedValues, rawChannel, locale);
 	if (Object.keys(fieldErrors).length > 0) {
 		return redirectWithFlash(
-			returnTo,
+			returnTarget,
+			locale,
 			{
-				target: returnTo,
 				errorCode: 'datos_invalidos',
 				fieldErrors,
 				values: preservedValues,
@@ -191,9 +227,9 @@ export async function processContactRequest(
 		const recentCount = await countRecentInquiriesByIpHash(ipHash, 15, deps.poolOverride);
 		if (recentCount >= 5) {
 			return redirectWithFlash(
-				returnTo,
+				returnTarget,
+				locale,
 				{
-					target: returnTo,
 					errorCode: 'limite_envios',
 					values: preservedValues,
 				},
@@ -206,6 +242,7 @@ export async function processContactRequest(
 				name,
 				contactInfo,
 				contactChannel,
+				locale,
 				projectTypes,
 				message,
 				ipHash,
@@ -219,6 +256,7 @@ export async function processContactRequest(
 				name,
 				contactChannel,
 				contactInfo,
+				locale,
 				projectTypes,
 				message,
 			},
@@ -228,18 +266,14 @@ export async function processContactRequest(
 			},
 		);
 
-		return redirectWithFlash(
-			'/gracias',
-			{ target: '/gracias', sent: true, senderName: name },
-			isSecure,
-		);
+		return redirectWithFlash('thanks', locale, { sent: true, senderName: name }, isSecure);
 	} catch (error) {
 		const msg = error instanceof Error ? error.message : 'Error desconocido';
 		console.error(`[api/contacto] Error procesando consulta: ${msg}`);
 		return redirectWithFlash(
-			returnTo,
+			returnTarget,
+			locale,
 			{
-				target: returnTo,
 				errorCode: 'error_servidor',
 				values: preservedValues,
 			},

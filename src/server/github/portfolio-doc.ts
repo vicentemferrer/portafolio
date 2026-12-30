@@ -18,6 +18,24 @@ export interface SelectedPortfolioDoc {
 	text: string;
 }
 
+export interface SelectedPortfolioTranslationDoc {
+	path: 'PORTFOLIO.en.md' | '.github/portfolio.en.md';
+	oid: string;
+	text: string;
+}
+
+export interface ParsedPortfolioTranslationDoc {
+	title?: string;
+	tagline?: string;
+	category?: string;
+	role?: string;
+	contentMd: string;
+	highlights: string[];
+	contributionMeta: ContributionMeta | null;
+	testimonial: ProjectTestimonial | null;
+	gallery: ParsedPortfolioGalleryItem[];
+}
+
 export interface ParsedPortfolioGalleryItem {
 	path: string;
 	alt: string;
@@ -66,6 +84,20 @@ export function selectPortfolioDoc(
 	}
 	if (githubDoc && typeof githubDoc.oid === 'string' && typeof githubDoc.text === 'string') {
 		return { path: '.github/portfolio.md', oid: githubDoc.oid, text: githubDoc.text };
+	}
+	return null;
+}
+
+// Prioridad estricta para traducciones EN: PORTFOLIO.en.md primero, luego .github/portfolio.en.md.
+export function selectPortfolioTranslationDoc(
+	rootDoc?: RawPortfolioBlob | null,
+	githubDoc?: RawPortfolioBlob | null,
+): SelectedPortfolioTranslationDoc | null {
+	if (rootDoc && typeof rootDoc.oid === 'string' && typeof rootDoc.text === 'string') {
+		return { path: 'PORTFOLIO.en.md', oid: rootDoc.oid, text: rootDoc.text };
+	}
+	if (githubDoc && typeof githubDoc.oid === 'string' && typeof githubDoc.text === 'string') {
+		return { path: '.github/portfolio.en.md', oid: githubDoc.oid, text: githubDoc.text };
 	}
 	return null;
 }
@@ -251,5 +283,21 @@ export function parsePortfolioDoc(rawText: string): ParsedPortfolioDoc {
 		technologies: asStringList(meta.technologies ?? meta.stack, 20, 80),
 		coverPath,
 		gallery: parseGalleryField(meta.gallery),
+	};
+}
+
+// Parsea frontmatter YAML + Markdown de un documento hermano de traducción (ej. PORTFOLIO.en.md).
+export function parsePortfolioTranslationDoc(rawText: string): ParsedPortfolioTranslationDoc {
+	const parsed = parsePortfolioDoc(rawText);
+	return {
+		title: parsed.title,
+		tagline: parsed.tagline,
+		category: parsed.category,
+		role: parsed.role,
+		contentMd: parsed.contentMd,
+		highlights: parsed.highlights,
+		contributionMeta: parsed.contributionMeta,
+		testimonial: parsed.testimonial,
+		gallery: parsed.gallery,
 	};
 }

@@ -23,7 +23,9 @@
 
 ---
 
-## 2. Diagrama Entidad-Relación (14 Tablas)
+## 2. Diagrama Entidad-Relación (17 Tablas)
+
+> **Extensión v2.2 (`database/migrations/002_i18n.sql`):** Se añaden 3 tablas overlay aditivas (`project_translations`, `project_media_translations`, `repository_portfolio_docs`) y la columna `contact_inquiries.locale VARCHAR(10) NOT NULL DEFAULT 'es'`, preservando intactas las columnas base en español.
 
 ```mermaid
 erDiagram

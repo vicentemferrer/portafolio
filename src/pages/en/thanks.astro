@@ -1,0 +1,8 @@
+---
+import { consumeContactFlash } from '../../server/contact-flash';
+import ThanksView from '../../views/ThanksView.astro';
+
+const flash = consumeContactFlash(Astro.request, Astro.response.headers, 'thanks', 'en');
+---
+
+<ThanksView locale="en" flash={flash} />

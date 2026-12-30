@@ -2,12 +2,26 @@
 import { Globe, Mail, Phone, UserPlus } from '@lucide/astro';
 import BrandLogo from '../../components/ui/BrandLogo.astro';
 import SocialIcon from '../../components/ui/SocialIcon.astro';
+import {
+	getLocaleContext,
+	LOCALE_META,
+	localizedPath,
+	resolveQueryLocale,
+} from '../../i18n';
 import MinimalCardLayout from '../../layouts/MinimalCardLayout.astro';
-import { buildWhatsAppUrl, getSiteSettingsSafe } from '../../server/repositories/settings.repo';
+import {
+	buildWhatsAppUrl,
+	getSiteSettingsSafe,
+	localizeSiteSettings,
+} from '../../server/repositories/settings.repo';
 import {
 	incrementShortLinkClicksBySlug,
 	isSystemShortLinkDisabled,
 } from '../../server/repositories/short-links.repo';
+
+const locale = resolveQueryLocale(Astro.url);
+const { otherLocale, t } = getLocaleContext(locale);
+const otherMeta = LOCALE_META[otherLocale];
 
 let isCardDisabled = false;
 try {
@@ -17,7 +31,7 @@ try {
 }
 
 if (isCardDisabled) {
-	return new Response('Tarjeta digital desactivada temporalmente.', {
+	return new Response(t.card.disabledMessage, {
 		status: 404,
 		headers: {
 			'Content-Type': 'text/plain; charset=utf-8',
@@ -26,7 +40,8 @@ if (isCardDisabled) {
 	});
 }
 
-const settings = await getSiteSettingsSafe();
+const rawSettings = await getSiteSettingsSafe();
+const settings = localizeSiteSettings(rawSettings, locale);
 try {
 	await incrementShortLinkClicksBySlug('tarjeta');
 } catch {
@@ -35,22 +50,39 @@ try {
 
 const whatsappUrl = buildWhatsAppUrl(
 	settings.contactWhatsapp,
-	'Hola Vicente, llegué desde tu tarjeta digital y quiero conversar contigo.',
+	t.card.whatsappPrefill,
 );
 
 const cleanPhone = settings.contactPhone.replace(/[^\d+]/g, '');
-const phoneHref = cleanPhone ? `tel:${cleanPhone}` : '/cotizar';
-const emailHref = settings.contactEmail ? `mailto:${settings.contactEmail}` : '/cotizar';
+const quoteHref = localizedPath('quote', locale);
+const phoneHref = cleanPhone ? `tel:${cleanPhone}` : quoteHref;
+const emailHref = settings.contactEmail ? `mailto:${settings.contactEmail}` : quoteHref;
+const vcardHref = localizedPath('vcard', locale);
+const portfolioHref = localizedPath('home', locale);
+const switchHref = localizedPath('card', otherLocale);
 ---
 
 <MinimalCardLayout
-	title={`${settings.contactName} — Tarjeta de Contacto`}
-	description={`Acceso directo a llamadas, WhatsApp, correo, vCard y portafolio de ${settings.contactName}.`}
+	locale={locale}
+	title={t.card.metaTitle(settings.contactName)}
+	description={t.card.metaDescription(settings.contactName)}
 	noindex={true}
 >
 	<article class="card-elevated tarjeta-card">
+		<div class="tarjeta-lang-row">
+			<a
+				class="lang-switch"
+				href={switchHref}
+				hreflang={otherMeta.htmlLang}
+				aria-label={`${t.layout.switcherAriaLabel}: ${otherMeta.nativeName}`}
+			>
+				<Globe size={15} aria-hidden="true" />
+				<span>{otherMeta.label}</span>
+			</a>
+		</div>
+
 		<header class="tarjeta-header">
-			<span class="eyebrow">TARJETA DIGITAL</span>
+			<span class="eyebrow">{t.card.eyebrow}</span>
 			<div class="portrait-monogram" aria-hidden="true">
 				<BrandLogo size={42} />
 			</div>
@@ -59,35 +91,35 @@ const emailHref = settings.contactEmail ? `mailto:${settings.contactEmail}` : '/
 			<p class="form-hint tarjeta-location">{settings.contactLocation}</p>
 		</header>
 
-		<nav class="form-stack" aria-label="Acciones rápidas de contacto">
+		<nav class="form-stack" aria-label={t.card.actionsAriaLabel}>
 			<a class="btn btn-primary btn-card-lg" href={phoneHref}>
 				<Phone size={20} aria-hidden="true" />
-				<span>Llamar ahora</span>
+				<span>{t.card.callNow}</span>
 			</a>
 
 			<a
 				class="btn btn-secondary btn-card-lg"
-				href={whatsappUrl ?? '/cotizar'}
+				href={whatsappUrl ?? quoteHref}
 				target={whatsappUrl ? '_blank' : undefined}
 				rel={whatsappUrl ? 'noopener noreferrer' : undefined}
 			>
 				<SocialIcon brand="whatsapp" size={20} />
-				<span>Escribir por WhatsApp</span>
+				<span>{t.card.whatsapp}</span>
 			</a>
 
 			<a class="btn btn-secondary btn-card-lg" href={emailHref}>
 				<Mail size={20} aria-hidden="true" />
-				<span>Enviar correo</span>
+				<span>{t.card.email}</span>
 			</a>
 
-			<a class="btn btn-secondary btn-card-lg" href="/go/contacto">
+			<a class="btn btn-secondary btn-card-lg" href={vcardHref}>
 				<UserPlus size={20} aria-hidden="true" />
-				<span>Guardar contacto (.vcf)</span>
+				<span>{t.card.saveVcard}</span>
 			</a>
 
-			<a class="btn btn-ghost btn-card-lg" href="/">
+			<a class="btn btn-ghost btn-card-lg" href={portfolioHref}>
 				<Globe size={20} aria-hidden="true" />
-				<span>Ver portafolio</span>
+				<span>{t.card.viewPortfolio}</span>
 			</a>
 		</nav>
 	</article>

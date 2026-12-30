@@ -257,7 +257,7 @@ describe('Reglas arquitectónicas Fase 1 (Zero-JS, Identidad VF, WCAG y Tabs)', 
 			'src/layouts/AdminLayout.astro',
 		]) {
 			const content = readProjectFile(layout);
-			expect(content).toContain('<html lang="es">');
+			expect(content).toMatch(/<html lang=("es"|\{meta\.htmlLang\})>/);
 			expect(content).toContain('class="skip-link"');
 		}
 
@@ -268,7 +268,7 @@ describe('Reglas arquitectónicas Fase 1 (Zero-JS, Identidad VF, WCAG y Tabs)', 
 			const content = readProjectFile(navLayout);
 			expect(content).toContain('<details');
 			expect(content).toContain('<summary');
-			expect(content).toContain('Menú ☰');
+			expect(content).toMatch(/Menú ☰|t\.layout\.mobileMenuLabel/);
 			expect(content).not.toContain('popover="auto"');
 		}
 	});

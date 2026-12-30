@@ -5,9 +5,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import { jsonResponse, wantsJsonResponse } from '../../server/http';
 import { MediaValidationError, saveCvPdfUpload } from '../../server/media';
 import {
+	deleteSiteSettings,
 	getSiteSettingsSafe,
 	upsertSiteSettings,
 } from '../../server/repositories/settings.repo';
+import { deleteStorageFileIfExists } from '../../server/media';
 import {
 	deleteShortLink,
 	listAllShortLinks,
@@ -28,13 +30,19 @@ if (Astro.request.method === 'POST') {
 			await upsertSiteSettings([
 				['contact_name', (formData.get('contact_name')?.toString() ?? '').trim()],
 				['contact_title', (formData.get('contact_title')?.toString() ?? '').trim()],
+				['contact_title_en', (formData.get('contact_title_en')?.toString() ?? '').trim()],
 				['contact_phone', (formData.get('contact_phone')?.toString() ?? '').trim()],
 				['contact_whatsapp', (formData.get('contact_whatsapp')?.toString() ?? '').trim()],
 				['contact_email', (formData.get('contact_email')?.toString() ?? '').trim()],
 				['contact_location', (formData.get('contact_location')?.toString() ?? '').trim()],
+				['contact_location_en', (formData.get('contact_location_en')?.toString() ?? '').trim()],
 				[
 					'cv_download_name',
 					(formData.get('cv_download_name')?.toString() ?? 'CV-Vicente-Ferrer.pdf').trim(),
+				],
+				[
+					'cv_download_name_en',
+					(formData.get('cv_download_name_en')?.toString() ?? 'CV-Vicente-Ferrer-EN.pdf').trim(),
 				],
 			]);
 			if (wantsJson) {
@@ -50,6 +58,7 @@ if (Astro.request.method === 'POST') {
 			}
 			const current = await getSiteSettingsSafe();
 			const uploaded = await saveCvPdfUpload(file, {
+				locale: 'es',
 				previousFilePath: current.cvFilePath || null,
 			});
 			await upsertSiteSettings([
@@ -64,6 +73,45 @@ if (Astro.request.method === 'POST') {
 				});
 			}
 			return Astro.redirect('/dashboard/settings?ok=cv', 303);
+		}
+
+		if (action === 'upload_cv_en') {
+			const file = formData.get('cv_file_en');
+			if (!(file instanceof File)) {
+				throw new MediaValidationError('Selecciona un archivo PDF válido para la versión en inglés.');
+			}
+			const current = await getSiteSettingsSafe();
+			const uploaded = await saveCvPdfUpload(file, {
+				locale: 'en',
+				previousFilePath: current.cvFilePathEn || null,
+			});
+			await upsertSiteSettings([
+				['cv_file_path_en', uploaded.filePath],
+				['cv_sha256_en', uploaded.sha256],
+				['cv_updated_at_en', new Date().toISOString()],
+			]);
+			if (wantsJson) {
+				return jsonResponse({
+					ok: true,
+					message: 'Currículum PDF en inglés actualizado correctamente.',
+				});
+			}
+			return Astro.redirect('/dashboard/settings?ok=cv_en', 303);
+		}
+
+		if (action === 'delete_cv_en') {
+			const current = await getSiteSettingsSafe();
+			if (current.cvFilePathEn) {
+				await deleteStorageFileIfExists('documents', current.cvFilePathEn);
+			}
+			await deleteSiteSettings(['cv_file_path_en', 'cv_sha256_en', 'cv_updated_at_en']);
+			if (wantsJson) {
+				return jsonResponse({
+					ok: true,
+					message: 'CV en inglés eliminado; /go/cv?lang=en usará el CV base.',
+				});
+			}
+			return Astro.redirect('/dashboard/settings?ok=cv_en_del', 303);
 		}
 
 		if (action === 'upsert_link') {
@@ -117,6 +165,10 @@ if (okCode === 'settings') {
 	statusMessage = 'Datos de identidad y contacto guardados.';
 } else if (okCode === 'cv') {
 	statusMessage = 'Currículum PDF validado y actualizado correctamente.';
+} else if (okCode === 'cv_en') {
+	statusMessage = 'Currículum PDF en inglés actualizado correctamente.';
+} else if (okCode === 'cv_en_del') {
+	statusMessage = 'CV en inglés eliminado; /go/cv?lang=en volverá al CV base.';
 } else if (okCode === 'link') {
 	statusMessage = 'Enlace corto guardado correctamente.';
 } else if (okCode === 'deleted') {
@@ -174,7 +226,7 @@ const KIND_LABELS: Record<string, string> = {
 					</div>
 
 					<div class="form-field">
-						<label for="cfg-title">Título profesional</label>
+						<label for="cfg-title">Título profesional (ES)</label>
 						<input
 							id="cfg-title"
 							class="input"
@@ -182,6 +234,18 @@ const KIND_LABELS: Record<string, string> = {
 							name="contact_title"
 							required
 							value={settings.contactTitle}
+						/>
+					</div>
+
+					<div class="form-field">
+						<label for="cfg-title-en">Título profesional (EN opcional)</label>
+						<input
+							id="cfg-title-en"
+							class="input"
+							type="text"
+							name="contact_title_en"
+							value={settings.contactTitleEn}
+							placeholder="Software Engineering Graduate · Full-Stack"
 						/>
 					</div>
 
@@ -219,7 +283,7 @@ const KIND_LABELS: Record<string, string> = {
 					</div>
 
 					<div class="form-field">
-						<label for="cfg-location">Ubicación</label>
+						<label for="cfg-location">Ubicación (ES)</label>
 						<input
 							id="cfg-location"
 							class="input"
@@ -228,17 +292,42 @@ const KIND_LABELS: Record<string, string> = {
 							value={settings.contactLocation}
 						/>
 					</div>
+
+					<div class="form-field">
+						<label for="cfg-location-en">Ubicación (EN opcional)</label>
+						<input
+							id="cfg-location-en"
+							class="input"
+							type="text"
+							name="contact_location_en"
+							value={settings.contactLocationEn}
+							placeholder="Ancud, Chile · Remote & On-site"
+						/>
+					</div>
 				</div>
 
-				<div class="form-field">
-					<label for="cfg-cv-name">Nombre sugerido al descargar CV</label>
-					<input
-						id="cfg-cv-name"
-						class="input"
-						type="text"
-						name="cv_download_name"
-						value={settings.cvDownloadName}
-					/>
+				<div class="admin-form-grid">
+					<div class="form-field">
+						<label for="cfg-cv-name">Nombre sugerido al descargar CV (ES)</label>
+						<input
+							id="cfg-cv-name"
+							class="input"
+							type="text"
+							name="cv_download_name"
+							value={settings.cvDownloadName}
+						/>
+					</div>
+
+					<div class="form-field">
+						<label for="cfg-cv-name-en">Nombre sugerido al descargar CV (EN)</label>
+						<input
+							id="cfg-cv-name-en"
+							class="input"
+							type="text"
+							name="cv_download_name_en"
+							value={settings.cvDownloadNameEn}
+						/>
+					</div>
 				</div>
 
 				<div>
@@ -299,6 +388,72 @@ const KIND_LABELS: Record<string, string> = {
 					)}
 				</div>
 			</form>
+
+			<hr style="border: 0; border-top: 1px solid var(--border-subtle); margin-block: 1.5rem;" />
+
+			<h3>Currículum en inglés (/go/cv?lang=en)</h3>
+			<p>
+				Estado actual:{' '}
+				{settings.cvFilePathEn ? (
+					<span class="badge badge-success">
+						Archivo EN activo ({settings.cvSha256En.slice(0, 12) || 'listo'})
+					</span>
+				) : (
+					<span class="badge badge-subtle">Opcional (usa CV base como respaldo)</span>
+				)}
+			</p>
+
+			<form
+				class="form-stack"
+				method="POST"
+				action="/dashboard/settings"
+				enctype="multipart/form-data"
+				data-admin-async="refresh"
+				data-refresh-targets="settings-cv-section"
+				data-reset-on-ok
+			>
+				<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+				<input type="hidden" name="action" value="upload_cv_en" />
+
+				<div class="form-field">
+					<label for="cfg-cv-file-en">Subir PDF en inglés (máx. 10 MB, validado por %PDF-)</label>
+					<input
+						id="cfg-cv-file-en"
+						class="input"
+						type="file"
+						name="cv_file_en"
+						accept="application/pdf,.pdf"
+						required
+					/>
+				</div>
+
+				<div class="actions-row">
+					<button class="btn btn-primary" type="submit">
+						<FileUp size={18} aria-hidden="true" />
+						<span>Subir CV EN</span>
+					</button>
+					<a class="btn btn-secondary" href="/go/cv?lang=en" target="_blank" rel="noopener noreferrer">
+						Probar /go/cv?lang=en
+					</a>
+				</div>
+			</form>
+
+			{settings.cvFilePathEn && (
+				<form
+					method="POST"
+					action="/dashboard/settings"
+					style="margin-top: 0.75rem;"
+					data-admin-async="refresh"
+					data-refresh-targets="settings-cv-section"
+				>
+					<input type="hidden" name="csrf_token" value={Astro.locals.csrfToken ?? ''} />
+					<input type="hidden" name="action" value="delete_cv_en" />
+					<button class="btn btn-danger" type="submit">
+						<Trash size={16} aria-hidden="true" />
+						<span>Eliminar CV EN (usar respaldo ES)</span>
+					</button>
+				</form>
+			)}
 		</section>
 		</div>
 

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
+import { DEFAULT_LOCALE, normalizeLocale, type Locale } from '../i18n/config';
 import { getStorageDir, hasPdfMagicBytes, resolveSafeStoragePath } from './security';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -167,7 +168,7 @@ export async function saveProjectImageUpload(
 // Valida cabecera %PDF- y <= 10 MB, calcula SHA-256 y reemplaza el CV anterior sin dejar huérfanos.
 export async function saveCvPdfUpload(
 	file: UploadableFileLike,
-	options: { storageRoot?: string; previousFilePath?: string | null } = {},
+	options: { storageRoot?: string; previousFilePath?: string | null; locale?: Locale } = {},
 ): Promise<{ filePath: string; sha256: string; downloadName: string }> {
 	if (!file || typeof file.size !== 'number' || file.size <= 0) {
 		throw new MediaValidationError('Debes seleccionar un archivo PDF válido.');
@@ -181,8 +182,9 @@ export async function saveCvPdfUpload(
 		throw new MediaValidationError('El archivo subido no tiene una cabecera %PDF- válida.');
 	}
 
+	const locale = normalizeLocale(options.locale, DEFAULT_LOCALE);
 	const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
-	const fileName = `cv-${sha256.slice(0, 12)}.pdf`;
+	const fileName = `cv-${locale}-${sha256.slice(0, 12)}.pdf`;
 	const storageRoot = options.storageRoot ?? getStorageDir();
 	const docsDir = path.resolve(storageRoot, 'documents');
 	const targetFile = path.resolve(docsDir, fileName);
@@ -194,11 +196,12 @@ export async function saveCvPdfUpload(
 		await deleteStorageFileIfExists('documents', options.previousFilePath, storageRoot);
 	}
 
-	const rawName = (file.name ?? 'CV-Vicente-Ferrer.pdf').trim();
+	const defaultDownloadName = locale === 'en' ? 'CV-Vicente-Ferrer-EN.pdf' : 'CV-Vicente-Ferrer.pdf';
+	const rawName = (file.name ?? defaultDownloadName).trim();
 	const safeDownloadName =
 		rawName
 			.replace(/[^A-Za-z0-9._-]+/g, '-')
-			.replace(/^-+|-+$/g, '') || 'CV-Vicente-Ferrer.pdf';
+			.replace(/^-+|-+$/g, '') || defaultDownloadName;
 
 	return {
 		filePath: fileName,

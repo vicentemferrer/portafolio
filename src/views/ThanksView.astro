@@ -1,0 +1,53 @@
+---
+import { ArrowLeft, CircleCheckBig, FolderKanban } from '@lucide/astro';
+import { getDictionary, localizedPath, type Locale } from '../i18n';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import type { ContactFlashState } from '../server/contact-flash';
+
+interface Props {
+	locale: Locale;
+	flash?: ContactFlashState | null;
+}
+
+const { locale, flash = null } = Astro.props;
+const t = getDictionary(locale);
+const homeHref = localizedPath('home', locale);
+const projectsHref = localizedPath('projects', locale);
+
+const firstName = flash?.senderName?.trim().split(/\s+/)[0] ?? '';
+---
+
+<PublicLayout
+	locale={locale}
+	title={t.thanks.title}
+	description={t.thanks.description}
+	noindex={true}
+>
+	<section class="error-shell" aria-labelledby="gracias-titulo">
+		<div class="container">
+			<div class="error-card thank-you-card">
+				<div class="thank-you-icon" aria-hidden="true">
+					<CircleCheckBig size={28} />
+				</div>
+				<span class="eyebrow">{t.thanks.eyebrow}</span>
+				<h1 id="gracias-titulo" class="title-3d">
+					{firstName ? t.thanks.headingWithName(firstName) : t.thanks.heading}
+				</h1>
+				<p class="lead">
+					{t.thanks.leadPrefix}<strong>{t.thanks.leadStrong}</strong>{t.thanks.leadSuffix}
+				</p>
+				<p>{t.thanks.body}</p>
+				<div class="actions-row" style="margin-top: 1.5rem;">
+					<a class="btn btn-primary" href={homeHref}>
+						<ArrowLeft size={18} aria-hidden="true" />
+						<span>{t.thanks.homeBtn}</span>
+					</a>
+					<a class="btn btn-secondary" href={projectsHref}>
+						<FolderKanban size={18} aria-hidden="true" />
+						<span>{t.thanks.projectsBtn}</span>
+					</a>
+				</div>
+			</div>
+		</div>
+	</section>
+</PublicLayout>

@@ -1,5 +1,6 @@
 ---
 import { ArrowRight } from '@lucide/astro';
+import { DEFAULT_LOCALE, getDictionary, localizedPath, type Locale } from '../../i18n';
 import { toSafeHexColor } from '../../server/http';
 import { resolveProjectCover } from '../../server/project-cover';
 import type { ProjectSummary } from '../../server/repositories/projects.repo';
@@ -8,12 +9,16 @@ interface Props {
 	project: ProjectSummary;
 	index: number;
 	compact?: boolean;
+	locale?: Locale;
 }
 
-const { project, index, compact = false } = Astro.props;
+const { project, index, compact = false, locale = DEFAULT_LOCALE } = Astro.props;
+const t = getDictionary(locale);
 const displayIndex = String(index + 1).padStart(2, '0');
 const visibleTechs = project.technologies.slice(0, 3);
 const resolvedCover = resolveProjectCover(project);
+const detailHref = localizedPath('projectDetail', locale, { slug: project.slug });
+const showUntranslated = locale !== 'es' && !project.isTranslated;
 ---
 
 <article class="project-card">
@@ -25,7 +30,7 @@ const resolvedCover = resolveProjectCover(project);
 	<div class="project-thumb-wrap">
 		<img
 			src={resolvedCover.src}
-			alt={resolvedCover.isFallback ? '' : `Vista previa de ${project.title}`}
+			alt={resolvedCover.isFallback ? '' : t.projects.card.coverPreviewAlt(project.title)}
 			loading="lazy"
 			width="640"
 			height="400"
@@ -42,7 +47,7 @@ const resolvedCover = resolveProjectCover(project);
 			<ul
 				class="project-card-techs"
 				style={`--tech-count: ${visibleTechs.length};`}
-				aria-label="Tecnologías utilizadas"
+				aria-label={t.projects.card.techsAriaLabel}
 			>
 				{visibleTechs.map((tech) => {
 					const colorHex = toSafeHexColor(tech.colorHex);
@@ -60,10 +65,13 @@ const resolvedCover = resolveProjectCover(project);
 
 		<div class="project-card-footer">
 			{project.sourceType === 'contribution' && (
-				<span class="badge">Colaboración</span>
+				<span class="badge">{t.projects.card.contributionBadge}</span>
 			)}
-			<a class="project-card-link" href={`/proyectos/${project.slug}`}>
-				<span>Ver Proyecto<span class="sr-only">: {project.title}</span></span>
+			{showUntranslated && (
+				<span class="badge badge-subtle">{t.projects.card.untranslatedBadge}</span>
+			)}
+			<a class="project-card-link" href={detailHref}>
+				<span>{t.projects.card.viewProject}<span class="sr-only">: {project.title}</span></span>
 				<ArrowRight size={17} aria-hidden="true" />
 			</a>
 		</div>

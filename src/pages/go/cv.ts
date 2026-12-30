@@ -1,8 +1,13 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import type { APIRoute } from 'astro';
+import { LOCALE_META, resolveQueryLocale } from '../../i18n';
 import type { DbPoolLike } from '../../server/db';
-import { getSiteSettingsSafe, type SiteSettings } from '../../server/repositories/settings.repo';
+import {
+	getSiteSettingsSafe,
+	resolveCvForLocale,
+	type SiteSettings,
+} from '../../server/repositories/settings.repo';
 import {
 	incrementShortLinkClicksBySlug,
 	isSystemShortLinkDisabled,
@@ -30,7 +35,7 @@ function sanitizePdfFilename(rawName: string): string {
 	return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : `${cleaned}.pdf`;
 }
 
-// Sirve el CV PDF activo desde STORAGE_DIR/documents con ETag y disposición inline/attachment.
+// Sirve el CV PDF activo (con soporte ?lang=en y fallback al CV base) desde STORAGE_DIR/documents.
 export async function serveCvFile(
 	request: Request,
 	url: URL,
@@ -50,8 +55,11 @@ export async function serveCvFile(
 		// No degradar si la consulta de estado opcional falla.
 	}
 
+	const requestedLocale = resolveQueryLocale(url);
 	const settings = deps.settingsOverride ?? (await getSiteSettingsSafe(deps.poolOverride));
-	if (!settings.cvFilePath) {
+	const resolvedCv = resolveCvForLocale(settings, requestedLocale);
+
+	if (!resolvedCv.filePath) {
 		return new Response('No hay un currículum PDF configurado todavía.', {
 			status: 404,
 			headers: {
@@ -62,7 +70,7 @@ export async function serveCvFile(
 	}
 
 	const storageRoot = deps.storageRoot ?? getStorageDir();
-	const safePath = await resolveSafeStoragePath(storageRoot, 'documents', settings.cvFilePath);
+	const safePath = await resolveSafeStoragePath(storageRoot, 'documents', resolvedCv.filePath);
 	if (!safePath) {
 		return new Response('Ruta de documento inválida.', {
 			status: 400,
@@ -90,8 +98,9 @@ export async function serveCvFile(
 	}
 
 	const sha256 =
-		settings.cvSha256 || crypto.createHash('sha256').update(buffer).digest('hex');
+		resolvedCv.sha256 || crypto.createHash('sha256').update(buffer).digest('hex');
 	const etag = `"${sha256}"`;
+	const contentLanguage = LOCALE_META[resolvedCv.resolvedLocale].contentLanguage;
 
 	try {
 		await incrementShortLinkClicksBySlug('cv', deps.poolOverride);
@@ -104,13 +113,14 @@ export async function serveCvFile(
 			status: 304,
 			headers: {
 				'Cache-Control': 'no-cache',
+				'Content-Language': contentLanguage,
 				ETag: etag,
 			},
 		});
 	}
 
 	const disposition = url.searchParams.get('download') === '1' ? 'attachment' : 'inline';
-	const fileName = sanitizePdfFilename(settings.cvDownloadName);
+	const fileName = sanitizePdfFilename(resolvedCv.downloadName);
 
 	return new Response(new Uint8Array(buffer), {
 		status: 200,
@@ -118,6 +128,7 @@ export async function serveCvFile(
 			'Content-Type': 'application/pdf',
 			'Content-Length': String(buffer.byteLength),
 			'Content-Disposition': `${disposition}; filename="${fileName}"`,
+			'Content-Language': contentLanguage,
 			'Cache-Control': 'no-cache',
 			ETag: etag,
 			'X-Content-Type-Options': 'nosniff',

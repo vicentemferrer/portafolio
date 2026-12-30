@@ -1,45 +1,48 @@
 ---
 import { ArrowLeft } from '@lucide/astro';
 import SocialIcon from '../components/ui/SocialIcon.astro';
+import { DEFAULT_LOCALE, detectLocaleFromPath, getDictionary, localizedPath } from '../i18n';
 import PublicLayout from '../layouts/PublicLayout.astro';
 import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
 
 Astro.response.status = 500;
+const locale = Astro.locals.locale ?? detectLocaleFromPath(Astro.url.pathname) ?? DEFAULT_LOCALE;
+const t = getDictionary(locale);
 const settings = await getSiteSettingsSafe();
 const whatsappUrl = buildWhatsAppUrl(
 	settings.contactWhatsapp,
-	'Hola Vicente, intenté abrir tu sitio y apareció un error temporal.',
+	t.errors.serverError.whatsappPrefill,
 );
+const homeHref = localizedPath('home', locale);
+const quoteHref = localizedPath('quote', locale);
 ---
 
 <PublicLayout
-	title="Error temporal (500) — Vicente Ferrer"
-	description="Ocurrió un inconveniente temporal en el servidor. Intenta nuevamente en unos segundos."
+	locale={locale}
+	title={t.errors.serverError.title}
+	description={t.errors.serverError.description}
 	noindex={true}
 	settings={settings}
 >
 	<section class="error-shell">
 		<div class="container">
 			<div class="error-card">
-				<span class="eyebrow">ERROR 500 // INCONVENIENTE TEMPORAL</span>
-				<h1 class="title-3d">Ocurrió un error temporal</h1>
-				<p>
-					Estamos teniendo un problema momentáneo al cargar esta página. Puedes intentar recargar
-					en unos segundos o escribirme directamente por WhatsApp.
-				</p>
+				<span class="eyebrow">{t.errors.serverError.eyebrow}</span>
+				<h1 class="title-3d">{t.errors.serverError.heading}</h1>
+				<p>{t.errors.serverError.body}</p>
 				<div class="actions-row">
-					<a class="btn btn-primary" href="/">
+					<a class="btn btn-primary" href={homeHref}>
 						<ArrowLeft size={18} aria-hidden="true" />
-						<span>Volver al inicio</span>
+						<span>{t.errors.serverError.homeBtn}</span>
 					</a>
 					<a
 						class="btn btn-secondary"
-						href={whatsappUrl ?? '/cotizar'}
+						href={whatsappUrl ?? quoteHref}
 						target={whatsappUrl ? '_blank' : undefined}
 						rel={whatsappUrl ? 'noopener noreferrer' : undefined}
 					>
 						<SocialIcon brand="whatsapp" size={18} />
-						<span>Hablar por WhatsApp</span>
+						<span>{t.errors.serverError.whatsappBtn}</span>
 					</a>
 				</div>
 			</div>

@@ -151,6 +151,54 @@
 	color: var(--text-on-accent);
 }
 
+.lang-switch {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.35rem;
+	min-height: 44px;
+	min-width: 44px;
+	padding: 0.45rem 0.75rem;
+	margin-left: 0.35rem;
+	background-color: var(--bg-surface-elevated);
+	color: var(--text-secondary);
+	border: 1px solid var(--border-subtle);
+	border-radius: var(--radius-sm);
+	font-family: var(--font-mono);
+	font-size: 0.875rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.lang-switch:hover {
+	color: var(--text-primary);
+	border-color: var(--accent-neon);
+	background-color: var(--accent-neon-soft);
+}
+
+.mobile-nav-panel .lang-switch {
+	margin-left: 0;
+	width: 100%;
+}
+
+.badge-subtle {
+	background-color: rgba(169, 194, 212, 0.14);
+	color: var(--text-secondary);
+	border: 1px solid var(--border-subtle);
+}
+
+.tarjeta-lang-row {
+	display: flex;
+	justify-content: flex-end;
+	margin-bottom: 0.75rem;
+}
+
+.tarjeta-lang-row .lang-switch {
+	margin-left: 0;
+}
+
 /* Menú móvil nativo Zero-JS (<details>/<summary>) */
 .mobile-nav {
 	display: none;

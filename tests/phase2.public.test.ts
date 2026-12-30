@@ -527,16 +527,17 @@ describe('Reglas Zero-JS, WCAG, Identidad VF, ADR y Tabs de Fase 2', () => {
 
 	it('cumple ADR-03, ADR-04 y franja obligatoria role="status" en /proyectos', () => {
 		const lightbox = readProjectFile('src/components/public/GalleryLightbox.astro');
+		const esDict = readProjectFile('src/i18n/dictionaries/es.ts');
 		expect(lightbox).toContain('popover="auto"');
-		expect(lightbox).toContain('Cerrar (Esc) ×');
+		expect(esDict).toContain('Cerrar (Esc) ×');
 
-		const catalog = readProjectFile('src/pages/proyectos/index.astro');
+		const catalog = readProjectFile('src/views/ProjectsCatalogView.astro');
 		expect(catalog).toContain('role="status"');
-		expect(catalog).toContain('Quitar filtro y ver todos');
+		expect(esDict).toContain('Quitar filtro y ver todos');
 
 		for (const formFile of [
 			'src/components/public/QuickContactForm.astro',
-			'src/pages/cotizar.astro',
+			'src/views/QuoteView.astro',
 		]) {
 			const formContent = readProjectFile(formFile);
 			expect(formContent).toContain('action="/api/contacto"');

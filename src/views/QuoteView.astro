@@ -1,0 +1,267 @@
+---
+import { Mail, Phone, Send } from '@lucide/astro';
+import SocialIcon from '../components/ui/SocialIcon.astro';
+import StatusMessages from '../components/ui/StatusMessages.astro';
+import { getDictionary, localizedPath, type Locale } from '../i18n';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import type { ContactFlashState } from '../server/contact-flash';
+import { buildWhatsAppUrl, getSiteSettingsSafe } from '../server/repositories/settings.repo';
+import { createSignedFormToken } from '../server/security';
+
+interface Props {
+	locale: Locale;
+	flash?: ContactFlashState | null;
+}
+
+const { locale, flash = null } = Astro.props;
+const t = getDictionary(locale);
+const quoteHref = localizedPath('quote', locale);
+const cardHref = localizedPath('card', locale);
+
+const rawSettings = await getSiteSettingsSafe();
+const whatsappUrl = buildWhatsAppUrl(
+	rawSettings.contactWhatsapp,
+	t.quote.whatsappPrefill,
+);
+
+const sent = Boolean(flash?.sent);
+const errorCode = flash?.errorCode ?? null;
+const fieldErrors = flash?.fieldErrors ?? {};
+const savedValues = flash?.values;
+const selectedProjectTypes = new Set(savedValues?.project_types ?? []);
+const selectedChannel = savedValues?.contact_channel ?? 'whatsapp';
+const formToken = createSignedFormToken();
+
+const errorText = errorCode
+	? (t.contact.errorCodes[errorCode] ?? t.quote.errorFallback)
+	: null;
+---
+
+<PublicLayout
+	locale={locale}
+	title={t.quote.title}
+	description={t.quote.description}
+	currentPath={quoteHref}
+	canonicalPath={quoteHref}
+	settings={rawSettings}
+>
+	<section class="section-block">
+		<div class="container">
+			<span class="eyebrow">{t.quote.eyebrow}</span>
+			<h1 class="title-3d">{t.quote.heading}</h1>
+			<p class="lead">{t.quote.lead}</p>
+
+			<StatusMessages
+				statusMessage={sent ? t.quote.successMsg : null}
+				errorMessage={errorText}
+			/>
+
+			<div class="quote-grid" style="margin-top: 1.5rem;">
+				<form class="quote-form-card form-stack" method="POST" action="/api/contacto">
+					<input type="hidden" name="return_to" value={quoteHref} />
+					<input type="hidden" name="form_source" value="quote" />
+					<input type="hidden" name="locale" value={locale} />
+					<input type="hidden" name="form_token" value={formToken} />
+
+					<div class="sr-only" aria-hidden="true">
+						<label for="quote-website-url">{t.contact.honeypotLabel}</label>
+						<input
+							id="quote-website-url"
+							type="text"
+							name="website_url"
+							tabindex="-1"
+							autocomplete="off"
+						/>
+					</div>
+
+					<fieldset class="quote-fieldset">
+						<legend>{t.quote.step1Legend}</legend>
+						<div class="choice-grid">
+							{t.quote.projectTypes.map((option) => (
+								<label class="choice-card">
+									<input
+										type="checkbox"
+										name="project_types"
+										value={option}
+										checked={selectedProjectTypes.has(option)}
+									/>
+									<span>{option}</span>
+								</label>
+							))}
+						</div>
+					</fieldset>
+
+					<div class={fieldErrors.message ? 'form-field has-error' : 'form-field'}>
+						<label for="cotizar-message">{t.quote.step2Label}</label>
+						<textarea
+							id="cotizar-message"
+							class={fieldErrors.message ? 'textarea is-invalid' : 'textarea'}
+							name="message"
+							rows="4"
+							required
+							minlength="5"
+							maxlength="2500"
+							aria-invalid={fieldErrors.message ? 'true' : undefined}
+							aria-describedby="cotizar-message-error"
+							placeholder={t.quote.step2Placeholder}
+						>{savedValues?.message ?? ''}</textarea>
+						<p
+							id="cotizar-message-error"
+							class="field-error"
+							role={fieldErrors.message ? 'alert' : undefined}
+						>
+							{fieldErrors.message ?? t.quote.step2Hint}
+						</p>
+					</div>
+
+					<fieldset class="quote-fieldset">
+						<legend>{t.quote.step3Legend}</legend>
+
+						<div class={fieldErrors.name ? 'form-field has-error' : 'form-field'}>
+							<label for="cotizar-name">{t.quote.nameLabel}</label>
+							<input
+								id="cotizar-name"
+								class={fieldErrors.name ? 'input is-invalid' : 'input'}
+								type="text"
+								name="name"
+								required
+								minlength="2"
+								maxlength="120"
+								pattern=".*\S.*\S.*"
+								title={t.quote.nameHint}
+								autocomplete="name"
+								value={savedValues?.name ?? ''}
+								aria-invalid={fieldErrors.name ? 'true' : undefined}
+								aria-describedby="cotizar-name-error"
+								placeholder={t.quote.namePlaceholder}
+							/>
+							<p
+								id="cotizar-name-error"
+								class="field-error"
+								role={fieldErrors.name ? 'alert' : undefined}
+							>
+								{fieldErrors.name ?? t.quote.nameHint}
+							</p>
+						</div>
+
+						<div class="contact-channel-grid">
+							<div class={fieldErrors.contact_channel ? 'form-field has-error' : 'form-field'}>
+								<label for="cotizar-channel">{t.quote.channelLabel}</label>
+								<select
+									id="cotizar-channel"
+									class={fieldErrors.contact_channel ? 'select is-invalid' : 'select'}
+									name="contact_channel"
+									required
+									aria-invalid={fieldErrors.contact_channel ? 'true' : undefined}
+									aria-describedby="cotizar-channel-error"
+								>
+									<option value="whatsapp" selected={selectedChannel === 'whatsapp'}>
+										{t.contact.channels.whatsapp}
+									</option>
+									<option value="phone" selected={selectedChannel === 'phone'}>
+										{t.contact.channels.phone}
+									</option>
+									<option value="email" selected={selectedChannel === 'email'}>
+										{t.contact.channels.email}
+									</option>
+								</select>
+								<p
+									id="cotizar-channel-error"
+									class="field-error"
+									role={fieldErrors.contact_channel ? 'alert' : undefined}
+								>
+									{fieldErrors.contact_channel ?? t.contact.channelHint}
+								</p>
+							</div>
+
+							<div class={fieldErrors.contact_info ? 'form-field has-error' : 'form-field'}>
+								<label for="cotizar-contact-info">{t.quote.contactInfoLabel}</label>
+								<input
+									id="cotizar-contact-info"
+									class={fieldErrors.contact_info ? 'input is-invalid' : 'input'}
+									type="text"
+									name="contact_info"
+									required
+									minlength="3"
+									maxlength="190"
+									pattern=".*\S.*\S.*\S.*"
+									title={t.quote.contactInfoHint}
+									value={savedValues?.contact_info ?? ''}
+									aria-invalid={fieldErrors.contact_info ? 'true' : undefined}
+									aria-describedby="cotizar-contact-info-error"
+									placeholder={t.quote.contactInfoPlaceholder}
+								/>
+								<p
+									id="cotizar-contact-info-error"
+									class="field-error"
+									role={fieldErrors.contact_info ? 'alert' : undefined}
+								>
+									{fieldErrors.contact_info ?? t.quote.contactInfoHint}
+								</p>
+							</div>
+						</div>
+						<p class="form-hint">{t.quote.channelFormatHint}</p>
+					</fieldset>
+
+					<div>
+						<button class="btn btn-primary" type="submit">
+							<Send size={18} aria-hidden="true" />
+							<span>{t.quote.submitBtn}</span>
+						</button>
+						<p class="form-hint" style="margin-top: 0.625rem;">
+							{t.quote.submitHint}
+						</p>
+					</div>
+				</form>
+
+				<aside class="form-stack" aria-label={t.quote.asideAriaLabel}>
+					<div class="card">
+						<h2>{t.quote.directTitle}</h2>
+						<address class="form-stack">
+							<a
+								class="btn btn-primary"
+								href={whatsappUrl ?? cardHref}
+								target={whatsappUrl ? '_blank' : undefined}
+								rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+							>
+								<SocialIcon brand="whatsapp" size={18} />
+								<span>{t.quote.directWhatsappBtn}</span>
+							</a>
+
+							{rawSettings.contactPhone && (
+								<a
+									class="btn btn-secondary"
+									href={`tel:${rawSettings.contactPhone.replace(/[^\d+]/g, '')}`}
+								>
+									<Phone size={18} aria-hidden="true" />
+									<span>{rawSettings.contactPhone}</span>
+								</a>
+							)}
+
+							{rawSettings.contactEmail && (
+								<a class="btn btn-ghost" href={`mailto:${rawSettings.contactEmail}`}>
+									<Mail size={18} aria-hidden="true" />
+									<span>{rawSettings.contactEmail}</span>
+								</a>
+							)}
+						</address>
+					</div>
+
+					<div class="card">
+						<h2>{t.quote.faqTitle}</h2>
+						<div class="faq-stack">
+							{t.quote.faqs.map((faq) => (
+								<details class="accordion">
+									<summary>{faq.q}</summary>
+									<div class="accordion-body">
+										<p style="margin-bottom: 0;">{faq.a}</p>
+									</div>
+								</details>
+							))}
+						</div>
+					</div>
+				</aside>
+			</div>
+		</div>
+	</section>
+</PublicLayout>

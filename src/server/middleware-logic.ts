@@ -1,3 +1,4 @@
+import { detectLocaleFromPath } from '../i18n/routes';
 import {
 	parseCookieHeader,
 	resolveAdminSessionFromCookie,
@@ -100,6 +101,7 @@ export async function handleAdminProtection(
 	locals.adminUser = session ? session.user : null;
 	locals.csrfToken = session ? session.csrfToken : '';
 	locals.newInquiriesCount = 0;
+	locals.locale = detectLocaleFromPath(url.pathname);
 
 	const normalizedPath = (url.pathname.replace(/\/+$/, '') || '/').toLowerCase();
 

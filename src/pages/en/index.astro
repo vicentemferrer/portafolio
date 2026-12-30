@@ -1,0 +1,8 @@
+---
+import { consumeContactFlash } from '../../server/contact-flash';
+import HomeView from '../../views/HomeView.astro';
+
+const flash = consumeContactFlash(Astro.request, Astro.response.headers, 'home', 'en');
+---
+
+<HomeView locale="en" flash={flash} />

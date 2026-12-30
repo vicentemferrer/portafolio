@@ -1,7 +1,12 @@
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { normalizeLocale, type Locale } from '../../i18n/config';
 import { Database, withTransaction, type DbPoolLike } from '../db';
 import type { GitHubInstallationInfo, GitHubRestRepoInfo } from '../github/client';
-import type { ParsedPortfolioDoc } from '../github/portfolio-doc';
+import type {
+	ParsedPortfolioDoc,
+	ParsedPortfolioGalleryItem,
+	ParsedPortfolioTranslationDoc,
+} from '../github/portfolio-doc';
 import {
 	SlugConflictError,
 	updateProjectSlug,
@@ -1091,4 +1096,172 @@ export async function upsertSyncedProjectMedia(
 		],
 		poolOverride,
 	);
+}
+
+// ============================================================================
+// TRACKING DE DOCUMENTOS MULTILINGÜE (repository_portfolio_docs) Y TRADUCCIONES
+// ============================================================================
+
+interface PortfolioDocShaRow extends RowDataPacket {
+	doc_sha: string | null;
+}
+
+interface TranslationSyncModeRow extends RowDataPacket {
+	sync_mode: ProjectSyncMode;
+}
+
+interface RepoMediaPathRow extends RowDataPacket {
+	id: number;
+	source_repo_path: string;
+}
+
+export async function getRepositoryPortfolioDocSha(
+	repositoryId: number,
+	locale: Locale,
+	poolOverride?: DbPoolLike,
+): Promise<string | null> {
+	const safeLocale = normalizeLocale(locale, 'es');
+	const rows = await Database.getInstance().query<PortfolioDocShaRow[]>(
+		`SELECT doc_sha
+		FROM repository_portfolio_docs
+		WHERE repository_id = ? AND locale = ?
+		LIMIT 1`,
+		[repositoryId, safeLocale],
+		poolOverride,
+	);
+	return rows[0]?.doc_sha ?? null;
+}
+
+export async function upsertRepositoryPortfolioDoc(
+	repositoryId: number,
+	locale: Locale,
+	docPath: string,
+	docSha: string,
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	const safeLocale = normalizeLocale(locale, 'es');
+	await Database.getInstance().execute(
+		`INSERT INTO repository_portfolio_docs (repository_id, locale, doc_path, doc_sha)
+		VALUES (?, ?, ?, ?)
+		ON DUPLICATE KEY UPDATE
+			doc_path = VALUES(doc_path),
+			doc_sha = VALUES(doc_sha)`,
+		[repositoryId, safeLocale, docPath, docSha],
+		poolOverride,
+	);
+}
+
+export async function deleteRepositoryPortfolioDoc(
+	repositoryId: number,
+	locale: Locale,
+	poolOverride?: DbPoolLike,
+): Promise<void> {
+	const safeLocale = normalizeLocale(locale, 'es');
+	await Database.getInstance().execute(
+		'DELETE FROM repository_portfolio_docs WHERE repository_id = ? AND locale = ?',
+		[repositoryId, safeLocale],
+		poolOverride,
+	);
+}
+
+// Sincroniza textos traducidos en project_translations respetando manual_override por idioma.
+export async function syncProjectTranslationFromPortfolioDoc(
+	projectId: number,
+	locale: Locale,
+	doc: ParsedPortfolioTranslationDoc,
+	poolOverride?: DbPoolLike,
+): Promise<{ updated: boolean; syncMode: ProjectSyncMode }> {
+	const safeLocale = normalizeLocale(locale, 'en');
+	return withTransaction(async (conn) => {
+		const [existingRows] = await conn.query<TranslationSyncModeRow[]>(
+			`SELECT sync_mode
+			FROM project_translations
+			WHERE project_id = ? AND locale = ?
+			LIMIT 1`,
+			[projectId, safeLocale],
+		);
+		const existing = existingRows[0];
+		if (existing && existing.sync_mode === 'manual_override') {
+			return { updated: false, syncMode: 'manual_override' };
+		}
+
+		await conn.query(
+			`INSERT INTO project_translations (
+				project_id, locale, sync_mode, title, tagline, category, role,
+				content_md, highlights_json, contribution_meta_json, testimonial_json
+			)
+			VALUES (?, ?, 'auto', ?, ?, ?, ?, ?, ?, ?, ?)
+			ON DUPLICATE KEY UPDATE
+				title = VALUES(title),
+				tagline = VALUES(tagline),
+				category = VALUES(category),
+				role = VALUES(role),
+				content_md = VALUES(content_md),
+				highlights_json = VALUES(highlights_json),
+				contribution_meta_json = VALUES(contribution_meta_json),
+				testimonial_json = VALUES(testimonial_json)`,
+			[
+				projectId,
+				safeLocale,
+				doc.title ?? null,
+				doc.tagline ?? null,
+				doc.category ?? null,
+				doc.role ?? null,
+				doc.contentMd || null,
+				doc.highlights.length > 0 ? JSON.stringify(doc.highlights) : null,
+				doc.contributionMeta ? JSON.stringify(doc.contributionMeta) : null,
+				doc.testimonial ? JSON.stringify(doc.testimonial) : null,
+			],
+		);
+
+		return { updated: true, syncMode: 'auto' };
+	}, poolOverride);
+}
+
+// Sincroniza alt/caption traducidos de la galería haciendo match por source_repo_path normalizado.
+export async function syncProjectMediaTranslationsFromPortfolioDoc(
+	projectId: number,
+	locale: Locale,
+	galleryItems: readonly ParsedPortfolioGalleryItem[],
+	poolOverride?: DbPoolLike,
+): Promise<number> {
+	if (galleryItems.length === 0) {
+		return 0;
+	}
+	const safeLocale = normalizeLocale(locale, 'en');
+	return withTransaction(async (conn) => {
+		const [mediaRows] = await conn.query<RepoMediaPathRow[]>(
+			`SELECT id, source_repo_path
+			FROM project_media
+			WHERE project_id = ? AND source_repo_path IS NOT NULL`,
+			[projectId],
+		);
+
+		const mediaIdByPath = new Map<string, number>();
+		for (const row of mediaRows) {
+			const normalized = row.source_repo_path.trim().replace(/^\.\//, '');
+			if (normalized) {
+				mediaIdByPath.set(normalized, Number(row.id));
+			}
+		}
+
+		let updatedCount = 0;
+		for (const item of galleryItems) {
+			const normalizedItemPath = item.path.trim().replace(/^\.\//, '');
+			const mediaId = mediaIdByPath.get(normalizedItemPath);
+			if (!mediaId) {
+				continue;
+			}
+			await conn.query(
+				`INSERT INTO project_media_translations (media_id, locale, alt_text, caption)
+				VALUES (?, ?, ?, ?)
+				ON DUPLICATE KEY UPDATE
+					alt_text = VALUES(alt_text),
+					caption = VALUES(caption)`,
+				[mediaId, safeLocale, item.alt, item.caption],
+			);
+			updatedCount += 1;
+		}
+		return updatedCount;
+	}, poolOverride);
 }

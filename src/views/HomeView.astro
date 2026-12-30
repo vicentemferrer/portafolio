@@ -1,0 +1,166 @@
+---
+import {
+	ArrowDown,
+	ArrowRight,
+	LayoutTemplate,
+	RefreshCw,
+	Settings,
+} from '@lucide/astro';
+import ProjectCard from '../components/public/ProjectCard.astro';
+import QuickContactForm from '../components/public/QuickContactForm.astro';
+import SocialIcon from '../components/ui/SocialIcon.astro';
+import { getDictionary, localizedPath, type Locale } from '../i18n';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import type { ContactFlashState } from '../server/contact-flash';
+import { getFeaturedProjects } from '../server/repositories/projects.repo';
+import {
+	buildWhatsAppUrl,
+	getSiteSettingsSafe,
+	localizeSiteSettings,
+} from '../server/repositories/settings.repo';
+
+interface Props {
+	locale: Locale;
+	flash?: ContactFlashState | null;
+}
+
+const { locale, flash: contactFlash = null } = Astro.props;
+const t = getDictionary(locale);
+const homeHref = localizedPath('home', locale);
+const projectsHref = localizedPath('projects', locale);
+const aboutHref = localizedPath('about', locale);
+const quoteHref = localizedPath('quote', locale);
+const cardHref = localizedPath('card', locale);
+
+const rawSettings = await getSiteSettingsSafe();
+const settings = localizeSiteSettings(rawSettings, locale);
+let featuredProjects: Awaited<ReturnType<typeof getFeaturedProjects>> = [];
+try {
+	featuredProjects = await getFeaturedProjects(3, undefined, locale);
+} catch (error) {
+	const message = error instanceof Error ? error.message : 'Error desconocido';
+	console.warn(`[HomeView] No se pudieron cargar proyectos destacados: ${message}`);
+}
+
+const whatsappUrl = buildWhatsAppUrl(
+	settings.contactWhatsapp,
+	t.home.whatsappPrefill,
+);
+
+const serviceIcons = [Settings, LayoutTemplate, RefreshCw];
+---
+
+<PublicLayout
+	locale={locale}
+	title={t.home.title}
+	description={t.home.description}
+	currentPath={homeHref}
+	canonicalPath={homeHref}
+	settings={rawSettings}
+>
+	<section class="hero-section">
+		<div class="container">
+			<span class="eyebrow">{t.home.eyebrow}</span>
+			<h1 class="title-3d">{t.home.heroTitle}</h1>
+			<p class="lead">{t.home.heroLead}</p>
+			<div class="actions-row hero-actions">
+				<a class="btn btn-primary" href="#proyectos">
+					<span>{t.home.viewProjectsBtn}</span>
+					<ArrowDown size={18} aria-hidden="true" />
+				</a>
+				<a
+					class="btn btn-secondary"
+					href={whatsappUrl ?? quoteHref}
+					target={whatsappUrl ? '_blank' : undefined}
+					rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+				>
+					<SocialIcon brand="whatsapp" size={18} />
+					<span>{t.home.whatsappBtn}</span>
+				</a>
+			</div>
+		</div>
+	</section>
+
+	<section id="proyectos" class="section-block" aria-labelledby="destacados-titulo">
+		<div class="container">
+			<div class="section-header-row">
+				<h2 id="destacados-titulo">{t.home.featuredTitle}</h2>
+				<a class="project-card-link" href={projectsHref}>
+					<span>{t.home.viewAllLink}</span>
+					<ArrowRight size={17} aria-hidden="true" />
+				</a>
+			</div>
+
+			{featuredProjects.length > 0 ? (
+				<div class="projects-grid">
+					{featuredProjects.map((project, index) => (
+						<ProjectCard project={project} index={index} compact={true} locale={locale} />
+					))}
+				</div>
+			) : (
+				<div class="card">
+					<p>{t.home.emptyFeaturedBody}</p>
+					<a class="btn btn-secondary" href={projectsHref}>{t.home.emptyFeaturedBtn}</a>
+				</div>
+			)}
+		</div>
+	</section>
+
+	<section id="servicios" class="section-block" aria-labelledby="servicios-titulo">
+		<div class="container">
+			<div class="section-header-row">
+				<h2 id="servicios-titulo">{t.home.servicesTitle}</h2>
+				<a class="project-card-link" href={aboutHref}>
+					<span>{t.layout.nav.about}</span>
+					<ArrowRight size={17} aria-hidden="true" />
+				</a>
+			</div>
+
+			<div class="services-grid">
+				{t.home.services.map((service, idx) => {
+					const Icon = serviceIcons[idx] ?? Settings;
+					return (
+						<article class="service-item">
+							<div class="service-item-head">
+								<div class="service-icon-box" aria-hidden="true">
+									<Icon size={22} />
+								</div>
+								<h3>{service.title}</h3>
+							</div>
+							<p>{service.body}</p>
+						</article>
+					);
+				})}
+			</div>
+		</div>
+	</section>
+
+	<section id="contacto" class="section-block" aria-labelledby="contacto-titulo">
+		<div class="container home-split-grid">
+			<div>
+				<span class="eyebrow">{t.home.contactEyebrow}</span>
+				<h2 id="contacto-titulo">{t.home.contactTitle}</h2>
+				<p class="lead">{t.home.contactLead}</p>
+				<div class="actions-row" style="margin-top: 1.25rem;">
+					<a
+						class="btn btn-secondary"
+						href={whatsappUrl ?? cardHref}
+						target={whatsappUrl ? '_blank' : undefined}
+						rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+					>
+						<SocialIcon brand="whatsapp" size={18} />
+						<span>{t.home.whatsappBtn}</span>
+					</a>
+					<a class="btn btn-ghost" href={quoteHref}>
+						<span>{t.home.directQuoteBtn}</span>
+						<ArrowRight size={17} aria-hidden="true" />
+					</a>
+				</div>
+			</div>
+
+			<div>
+				<QuickContactForm returnTo={homeHref} flash={contactFlash} locale={locale} />
+			</div>
+		</div>
+	</section>
+</PublicLayout>

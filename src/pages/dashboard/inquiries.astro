@@ -140,7 +140,10 @@ const STATUS_LABELS: Record<InquiryStatus, string> = {
 						return (
 							<tr>
 								<th scope="row" data-label="Solicitante">
-									<strong>{inq.name}</strong>
+									<strong>{inq.name}</strong>{' '}
+									<span class={inq.locale === 'en' ? 'badge badge-cyan' : 'badge badge-subtle'}>
+										{inq.locale.toUpperCase()}
+									</span>
 									<div class="form-hint">
 										{inq.contactChannel.toUpperCase()} · {inq.contactInfo}
 									</div>

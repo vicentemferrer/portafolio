@@ -1,0 +1,8 @@
+---
+import { consumeContactFlash } from '../../server/contact-flash';
+import QuoteView from '../../views/QuoteView.astro';
+
+const flash = consumeContactFlash(Astro.request, Astro.response.headers, 'quote', 'en');
+---
+
+<QuoteView locale="en" flash={flash} />

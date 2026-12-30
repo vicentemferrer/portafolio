@@ -34,7 +34,7 @@
 | **Sesiones y Rate-Limit** | Cookie firmada **HMAC-SHA256** (`HttpOnly`, `Secure` en prod, `SameSite=Lax`) con huella parcial de `password_hash` (o tabla `admin_sessions`), CSRF por sesión y `login_attempts` en MySQL. | Almacenar sesiones o contadores de fuerza bruta en memoria de Node (se pierden al reiniciar procesos en Passenger/cPanel). |
 | **Media y Storage** | Storage persistente externo (`storage/media/projects/`, `storage/documents/`), validación por *magic bytes*, conversión WebP (`sharp`, `<= 5 MB`) y control anti *path traversal* en `/media/[...path]`. | Servir archivos sin validar ruta canónica, confiar solo en extensión/MIME HTTP o versionar archivos binarios subidos en Git. |
 | **Secretos y Seeds** | Leer credenciales y llaves privadas desde `.env`. Seeds de desarrollo con datos ficticios limpios. | Commitear `.env`, tokens, llaves `.pem`, contraseñas o copiar nombres de clientes reales / proyectos duplicados de los mockups. |
-| **Convenciones** | Indentación estricta con **Tabs (`\t`)** en Astro, HTML, CSS, TS, JS y SQL. Toda la UI pública y administrativa en **Español**. | Mezclar espacios y tabs en código o dejar etiquetas de interfaz en inglés. |
+| **Convenciones** | Indentación estricta con **Tabs (`\t`)** en Astro, HTML, CSS, TS, JS y SQL. UI pública bilingüe (**Español** en `/` e **Inglés** en `/en/*` vía `src/i18n/`) y panel `/dashboard/*` en **Español**. | Mezclar espacios y tabs en código o concatenar textos/rutas bilingües fuera de `src/i18n/`. |
 
 ---
 
@@ -67,7 +67,7 @@
 
 *(Detalle SQL y rutas en [docs/DATABASE.md](./docs/DATABASE.md) y [docs/ROUTES_AND_API.md](./docs/ROUTES_AND_API.md).)*
 
-1. **Modelo Relacional de 14 Tablas:** `admin_users`, `site_settings`, `login_attempts`, `github_installations`, `technologies`, `github_repositories`, `repository_languages`, `projects`, `project_slug_redirects`, `project_technologies`, `project_media`, `sync_logs`, `short_links`, `contact_inquiries`.
+1. **Modelo Relacional de 17 Tablas:** `admin_users`, `site_settings`, `login_attempts`, `github_installations`, `technologies`, `github_repositories`, `repository_languages`, `projects`, `project_slug_redirects`, `project_technologies`, `project_media`, `sync_logs`, `short_links`, `contact_inquiries`, `project_translations`, `project_media_translations`, `repository_portfolio_docs`.
 2. **Alineación de Formularios (`contact_inquiries`):** Tanto `/` como `/cotizar` envían a `POST /api/contacto` usando `name`, `contact_channel` (`whatsapp`, `phone`, `email`) y un único campo `contact_info` (override v2.1), más `project_types_json` y `message`. Respuesta vía **PRG (`303`)** + webhook privado opcional no bloqueante (`<= 3000 ms`, sin SMTP).
 3. **Cambio Seguro de `slug` y Redirecciones `301`:**
 	- Retornar si `newSlug === oldSlug`; validar que `newSlug` no pertenezca a otro proyecto ni a otro `project_id` en `project_slug_redirects`.

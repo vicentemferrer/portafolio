@@ -1,0 +1,196 @@
+---
+import { ArrowRight, Download, Layers, MessageSquare, Wrench } from '@lucide/astro';
+import BrandLogo from '../components/ui/BrandLogo.astro';
+import SocialIcon from '../components/ui/SocialIcon.astro';
+import { getDictionary, localizedPath, type Locale } from '../i18n';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { toSafeHexColor } from '../server/http';
+import { getLanguageStatsSafe } from '../server/repositories/languages.repo';
+import {
+	buildWhatsAppUrl,
+	getSiteSettingsSafe,
+	localizeSiteSettings,
+} from '../server/repositories/settings.repo';
+
+interface Props {
+	locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = getDictionary(locale);
+const aboutHref = localizedPath('about', locale);
+const projectsHref = localizedPath('projects', locale);
+const quoteHref = localizedPath('quote', locale);
+const cvHref = localizedPath('cv', locale);
+
+const [rawSettings, languageStats] = await Promise.all([
+	getSiteSettingsSafe(),
+	getLanguageStatsSafe(),
+]);
+const settings = localizeSiteSettings(rawSettings, locale);
+const whatsappUrl = buildWhatsAppUrl(
+	settings.contactWhatsapp,
+	t.about.whatsappPrefill,
+);
+const capabilityIcons = [Layers, Wrench, MessageSquare];
+const ofWord = locale === 'en' ? 'of' : 'de';
+const projectSingular = locale === 'en' ? 'project' : 'proyecto';
+const projectPlural = locale === 'en' ? 'projects' : 'proyectos';
+---
+
+<PublicLayout
+	locale={locale}
+	title={t.about.title}
+	description={t.about.description}
+	currentPath={aboutHref}
+	canonicalPath={aboutHref}
+	settings={rawSettings}
+>
+	<section class="section-block">
+		<div class="container">
+			<span class="eyebrow">{t.about.eyebrow}</span>
+			<h1 class="title-3d">{t.about.heading}</h1>
+
+			<div class="card bio-grid" style="margin-top: 1.5rem;">
+				<div class="portrait-frame">
+					<div class="portrait-monogram" aria-hidden="true">
+						<BrandLogo size={42} />
+					</div>
+					<strong>{settings.contactName}</strong>
+					<span class="form-hint">{t.about.degreeLabel}</span>
+					<span class="form-hint">{settings.contactLocation}</span>
+				</div>
+
+				<div>
+					<p class="lead">{t.about.bioLead}</p>
+					<p>{t.about.bioBody}</p>
+					<div class="actions-row" style="margin-top: 1.25rem;">
+						<a class="btn btn-primary" href={cvHref}>
+							<Download size={18} aria-hidden="true" />
+							<span>{t.about.downloadCvBtn}</span>
+						</a>
+						<a
+							class="btn btn-secondary"
+							href={whatsappUrl ?? quoteHref}
+							target={whatsappUrl ? '_blank' : undefined}
+							rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+						>
+							<SocialIcon brand="whatsapp" size={18} />
+							<span>{t.about.whatsappBtn}</span>
+						</a>
+					</div>
+				</div>
+			</div>
+
+			<h2 class="sr-only">{t.about.capabilitiesHeading}</h2>
+			<div class="services-grid" style="margin-top: 1.5rem;">
+				{t.about.capabilities.map((cap, idx) => {
+					const Icon = capabilityIcons[idx] ?? Layers;
+					return (
+						<article class="service-item">
+							<div class="service-item-head">
+								<div class="service-icon-box" aria-hidden="true">
+									<Icon size={22} />
+								</div>
+								<h3>{cap.title}</h3>
+							</div>
+							<p>{cap.body}</p>
+						</article>
+					);
+				})}
+			</div>
+		</div>
+	</section>
+
+	<section class="section-block" aria-labelledby="proceso-titulo">
+		<div class="container">
+			<h2 id="proceso-titulo">{t.about.processHeading}</h2>
+			<ol class="process-steps">
+				{t.about.steps.map((step) => (
+					<li class="process-step-card">
+						<span class="process-step-num" aria-hidden="true">{step.num}</span>
+						<h3>{step.title}</h3>
+						<p style="margin-bottom: 0;">{step.body}</p>
+					</li>
+				))}
+			</ol>
+		</div>
+	</section>
+
+	<section class="section-block" aria-labelledby="lenguajes-titulo">
+		<div class="container">
+			<h2 id="lenguajes-titulo">{t.about.statsHeading}</h2>
+			<p>{t.about.statsLead}</p>
+
+			{languageStats.length > 0 ? (
+				<ul class="lang-grid" style="margin-top: 1.25rem;">
+					{languageStats.map((stat) => {
+						const pct = Math.max(0, Math.min(100, Number(stat.reposPct) || 0));
+						const canFilter = stat.publishedProjectsCount > 0 && Boolean(stat.techSlug);
+						const safeHex = toSafeHexColor(stat.colorHex);
+						const accentColor = safeHex || 'var(--accent-neon)';
+
+						return (
+							<li>
+								{canFilter && stat.techSlug ? (
+									<a
+										class={safeHex ? 'lang-card lang-card-link tech-accent' : 'lang-card lang-card-link'}
+										style={safeHex ? `--tech-color: ${safeHex};` : undefined}
+										href={`${projectsHref}?tech=${encodeURIComponent(stat.techSlug)}`}
+									>
+										<span class="lang-card-title">{stat.language}</span>
+										<div class="lang-progress-track" aria-hidden="true">
+											<div
+												class="lang-progress-bar"
+												style={`width: ${pct}%; background-color: ${accentColor};`}
+											></div>
+										</div>
+										<p class="lang-meta">
+											{stat.reposCount} {ofWord} {stat.totalActiveRepos}{' '}
+											{stat.totalActiveRepos === 1 ? t.about.statsRepoSingular : t.about.statsRepoPlural}
+										</p>
+										<span class="lang-cta">
+											{locale === 'en' ? 'View' : 'Ver'} {stat.publishedProjectsCount}{' '}
+											{stat.publishedProjectsCount === 1 ? projectSingular : projectPlural}{' '}
+											<span aria-hidden="true">→</span>
+										</span>
+									</a>
+								) : (
+									<div
+										class={safeHex ? 'lang-card lang-card-static tech-accent' : 'lang-card lang-card-static'}
+										style={safeHex ? `--tech-color: ${safeHex};` : undefined}
+									>
+										<span class="lang-card-title">{stat.language}</span>
+										<div class="lang-progress-track" aria-hidden="true">
+											<div
+												class="lang-progress-bar"
+												style={`width: ${pct}%; background-color: ${accentColor};`}
+											></div>
+										</div>
+										<p class="lang-meta">
+											{stat.reposCount} {ofWord} {stat.totalActiveRepos}{' '}
+											{stat.totalActiveRepos === 1 ? t.about.statsRepoSingular : t.about.statsRepoPlural}
+										</p>
+										<p class="lang-static-note">{t.about.statsNoProjects}</p>
+									</div>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			) : (
+				<div class="card">
+					<p style="margin-bottom: 0;">{t.about.statsEmpty}</p>
+				</div>
+			)}
+
+			<div class="actions-row" style="margin-top: 2rem;">
+				<a class="btn btn-primary" href={quoteHref}>
+					<span>{t.about.ctaBtn}</span>
+					<ArrowRight size={18} aria-hidden="true" />
+				</a>
+				<a class="btn btn-secondary" href={projectsHref}>{t.projects.viewAllBtn}</a>
+			</div>
+		</div>
+	</section>
+</PublicLayout>

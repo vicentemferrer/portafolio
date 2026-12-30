@@ -1,4 +1,5 @@
 import type { RowDataPacket } from 'mysql2/promise';
+import { DEFAULT_LOCALE, normalizeLocale, type Locale } from '../../i18n/config';
 import { Database, type DbPoolLike } from '../db';
 import { getServerEnv, isSafeHttpUrl } from '../security';
 
@@ -8,6 +9,7 @@ export interface CreateInquiryInput {
 	name: string;
 	contactInfo: string;
 	contactChannel: ContactChannel;
+	locale?: Locale;
 	projectTypes: string[];
 	message: string;
 	ipHash: string;
@@ -18,6 +20,7 @@ export interface WebhookAlertPayload {
 	name: string;
 	contactChannel: ContactChannel;
 	contactInfo: string;
+	locale?: Locale;
 	projectTypes: string[];
 	message: string;
 }
@@ -49,15 +52,17 @@ export async function createContactInquiry(
 	input: CreateInquiryInput,
 	poolOverride?: DbPoolLike,
 ): Promise<number> {
+	const safeLocale = normalizeLocale(input.locale, DEFAULT_LOCALE);
 	const result = await Database.getInstance().execute(
 		`INSERT INTO contact_inquiries (
-			name, contact_info, contact_channel, project_types_json, message, ip_hash
+			name, contact_info, contact_channel, locale, project_types_json, message, ip_hash
 		)
-		VALUES (?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		[
 			input.name,
 			input.contactInfo,
 			input.contactChannel,
+			safeLocale,
 			input.projectTypes.length > 0 ? JSON.stringify(input.projectTypes) : null,
 			input.message,
 			input.ipHash,
@@ -107,6 +112,7 @@ export async function sendInquiryWebhookAlert(
 				name: payload.name,
 				contactChannel: payload.contactChannel,
 				contactInfo: payload.contactInfo,
+				locale: normalizeLocale(payload.locale, DEFAULT_LOCALE),
 				projectTypes: payload.projectTypes,
 				messagePreview: payload.message.slice(0, 240),
 				receivedAt: new Date().toISOString(),
@@ -135,6 +141,7 @@ export interface ContactInquiryRecord {
 	name: string;
 	contactInfo: string;
 	contactChannel: ContactChannel;
+	locale: Locale;
 	projectTypes: string[];
 	message: string;
 	status: InquiryStatus;
@@ -148,6 +155,7 @@ interface InquiryRow extends RowDataPacket {
 	name: string;
 	contact_info: string;
 	contact_channel: ContactChannel;
+	locale?: string | null;
 	project_types_json: unknown;
 	message: string;
 	status: InquiryStatus;
@@ -196,12 +204,12 @@ export async function listContactInquiries(
 	const hasFilter =
 		statusFilter !== 'all' && VALID_INQUIRY_STATUSES.has(statusFilter as InquiryStatus);
 	const sql = hasFilter
-		? `SELECT id, name, contact_info, contact_channel, project_types_json, message,
+		? `SELECT id, name, contact_info, contact_channel, locale, project_types_json, message,
 				status, admin_notes, created_at, updated_at
 			FROM contact_inquiries
 			WHERE status = ?
 			ORDER BY created_at DESC`
-		: `SELECT id, name, contact_info, contact_channel, project_types_json, message,
+		: `SELECT id, name, contact_info, contact_channel, locale, project_types_json, message,
 				status, admin_notes, created_at, updated_at
 			FROM contact_inquiries
 			ORDER BY FIELD(status, 'new', 'replied', 'quoted', 'archived'), created_at DESC`;
@@ -217,6 +225,7 @@ export async function listContactInquiries(
 		name: row.name,
 		contactInfo: row.contact_info,
 		contactChannel: row.contact_channel,
+		locale: normalizeLocale(row.locale, DEFAULT_LOCALE),
 		projectTypes: parseProjectTypes(row.project_types_json),
 		message: row.message,
 		status: row.status,

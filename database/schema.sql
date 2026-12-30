@@ -1,5 +1,5 @@
 -- ============================================================================
--- Portafolio Vicente Ferrer — Esquema Relacional Definitivo (v2.1 · 14 Tablas)
+-- Portafolio Vicente Ferrer — Esquema Relacional Definitivo (v2.2 · 17 Tablas)
 -- Compatible con MySQL 8.0+ (local Laragon MySQL 8.4.3, BD: portafolio)
 -- y MariaDB 10.4+
 -- ============================================================================
@@ -17,9 +17,11 @@ CREATE TABLE admin_users (
 	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
--- Claves esperadas: contact_name, contact_title, contact_phone,
--- contact_whatsapp, contact_email, contact_location, cv_file_path,
--- cv_download_name, cv_sha256, cv_updated_at
+-- Claves esperadas: contact_name, contact_title, contact_title_en,
+-- contact_phone, contact_whatsapp, contact_email, contact_location,
+-- contact_location_en, cv_file_path, cv_download_name, cv_sha256,
+-- cv_updated_at, cv_file_path_en, cv_download_name_en, cv_sha256_en,
+-- cv_updated_at_en
 CREATE TABLE site_settings (
 	setting_key VARCHAR(80) PRIMARY KEY,
 	setting_value TEXT NULL,
@@ -238,6 +240,7 @@ CREATE TABLE contact_inquiries (
 	name VARCHAR(120) NOT NULL,
 	contact_info VARCHAR(190) NOT NULL,
 	contact_channel ENUM('whatsapp', 'phone', 'email', 'other') NOT NULL DEFAULT 'whatsapp',
+	locale VARCHAR(10) NOT NULL DEFAULT 'es',
 	project_types_json JSON NULL,
 	message TEXT NOT NULL,
 	status ENUM('new', 'replied', 'quoted', 'archived') NOT NULL DEFAULT 'new',
@@ -246,4 +249,54 @@ CREATE TABLE contact_inquiries (
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 	INDEX idx_inquiries_status_date (status, created_at)
+);
+
+-- ============================================================================
+-- 5. INTERNACIONALIZACIÓN (OVERLAY ADITIVO ES/EN · v2.2)
+-- ============================================================================
+
+CREATE TABLE project_translations (
+	project_id BIGINT UNSIGNED NOT NULL,
+	locale VARCHAR(10) NOT NULL,
+	sync_mode ENUM('auto', 'manual_override') NOT NULL DEFAULT 'auto',
+	title VARCHAR(180) NULL,
+	tagline VARCHAR(300) NULL,
+	category VARCHAR(80) NULL,
+	role VARCHAR(120) NULL,
+	content_md MEDIUMTEXT NULL,
+	highlights_json JSON NULL,
+	contribution_meta_json JSON NULL,
+	testimonial_json JSON NULL,
+	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+	PRIMARY KEY (project_id, locale),
+	CONSTRAINT fk_proj_translations_project
+		FOREIGN KEY (project_id) REFERENCES projects(id)
+		ON DELETE CASCADE,
+	INDEX idx_proj_translations_locale_category (locale, category)
+);
+
+CREATE TABLE project_media_translations (
+	media_id BIGINT UNSIGNED NOT NULL,
+	locale VARCHAR(10) NOT NULL,
+	alt_text VARCHAR(255) NOT NULL,
+	caption VARCHAR(255) NULL,
+	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+	PRIMARY KEY (media_id, locale),
+	CONSTRAINT fk_proj_media_translations_media
+		FOREIGN KEY (media_id) REFERENCES project_media(id)
+		ON DELETE CASCADE
+);
+
+CREATE TABLE repository_portfolio_docs (
+	repository_id BIGINT UNSIGNED NOT NULL,
+	locale VARCHAR(10) NOT NULL,
+	doc_path VARCHAR(255) NOT NULL,
+	doc_sha VARCHAR(40) NULL,
+	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+	PRIMARY KEY (repository_id, locale),
+	CONSTRAINT fk_repo_portfolio_docs_repo
+		FOREIGN KEY (repository_id) REFERENCES github_repositories(id)
+		ON DELETE CASCADE
 );

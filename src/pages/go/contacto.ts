@@ -1,6 +1,11 @@
 import type { APIRoute } from 'astro';
+import { DEFAULT_LOCALE, localizedPath, resolveQueryLocale, type Locale } from '../../i18n';
 import type { DbPoolLike } from '../../server/db';
-import { getSiteSettingsSafe, type SiteSettings } from '../../server/repositories/settings.repo';
+import {
+	getSiteSettingsSafe,
+	localizeSiteSettings,
+	type SiteSettings,
+} from '../../server/repositories/settings.repo';
 import {
 	incrementShortLinkClicksBySlug,
 	isSystemShortLinkDisabled,
@@ -11,9 +16,10 @@ export interface ContactVCardDeps {
 	poolOverride?: DbPoolLike;
 	settingsOverride?: SiteSettings;
 	siteUrl?: string;
+	locale?: Locale;
 }
 
-// Genera vCard 3.0 al vuelo desde site_settings para guardar contacto con un toque.
+// Genera vCard 3.0 al vuelo desde site_settings localizados para guardar contacto con un toque.
 export async function serveContactVCard(deps: ContactVCardDeps = {}): Promise<Response> {
 	try {
 		if (await isSystemShortLinkDisabled('contacto', deps.poolOverride)) {
@@ -29,8 +35,14 @@ export async function serveContactVCard(deps: ContactVCardDeps = {}): Promise<Re
 		// No degradar si la consulta de estado opcional falla.
 	}
 
-	const settings = deps.settingsOverride ?? (await getSiteSettingsSafe(deps.poolOverride));
-	const siteUrl = (deps.siteUrl ?? getServerEnv('SITE_URL') ?? '').trim();
+	const locale = deps.locale ?? DEFAULT_LOCALE;
+	const rawSettings = deps.settingsOverride ?? (await getSiteSettingsSafe(deps.poolOverride));
+	const settings = localizeSiteSettings(rawSettings, locale);
+	const rawSiteUrl = (deps.siteUrl ?? getServerEnv('SITE_URL') ?? '').trim().replace(/\/+$/, '');
+	const siteUrl =
+		rawSiteUrl && locale === 'en'
+			? `${rawSiteUrl}${localizedPath('home', 'en')}`
+			: rawSiteUrl;
 
 	const nameParts = settings.contactName.trim().split(/\s+/).filter(Boolean);
 	const firstName = nameParts[0] ?? 'Vicente';
@@ -75,6 +87,6 @@ export async function serveContactVCard(deps: ContactVCardDeps = {}): Promise<Re
 	});
 }
 
-export const GET: APIRoute = async () => {
-	return serveContactVCard();
+export const GET: APIRoute = async ({ url }) => {
+	return serveContactVCard({ locale: resolveQueryLocale(url) });
 };

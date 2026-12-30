@@ -30,3 +30,4 @@ storage/
 
 # jetbrains setting folder
 .idea/
+graphify-out/

@@ -1,2 +1,4 @@
 overrides:
   css-what: '>=8.1.0'
+  domutils: '>=4.1.2'
+  launder: '>=1.7.3'

@@ -250,7 +250,46 @@ describe('E2E HTTP real sobre build standalone (dist/server/entry.mjs)', () => {
 		expect(sitemapRes.headers.get('content-type')).toContain('application/xml');
 		const sitemapXml = await sitemapRes.text();
 		expect(sitemapXml).toContain('<urlset');
+		expect(sitemapXml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
 		expect(sitemapXml).toContain('/proyectos');
+		expect(sitemapXml).toContain('/en/projects');
+
+		// Vistas públicas EN Zero-JS + cabeceras OWASP + hreflang recíproco
+		for (const enRoute of ['/en', '/en/projects', '/en/about', '/en/quote']) {
+			const res = await fetch(`${baseUrl}${enRoute}`);
+			expect(res.status, `GET ${enRoute}`).toBe(200);
+			expect(res.headers.get('x-frame-options')).toBe('DENY');
+			expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+			expect(res.headers.get('content-security-policy')).toContain("script-src 'self'");
+			const html = await res.text();
+			expect(html).toContain('<html lang="en">');
+			expect(html).toContain('hreflang="es"');
+			expect(html).toContain('hreflang="x-default"');
+			expect(html.toLowerCase(), `Script inesperado en ${enRoute}`).not.toContain('<script');
+		}
+
+		// 404 localizado sin falso positivo para /energia*
+		const en404Res = await fetch(`${baseUrl}/en/ruta-inexistente-e2e`);
+		expect(en404Res.status).toBe(404);
+		const en404Html = await en404Res.text();
+		expect(en404Html).toContain('<html lang="en">');
+		expect(en404Html.toLowerCase()).not.toContain('<script');
+
+		const esEnergy404Res = await fetch(`${baseUrl}/energia-inexistente-e2e`);
+		expect(esEnergy404Res.status).toBe(404);
+		const esEnergy404Html = await esEnergy404Res.text();
+		expect(esEnergy404Html).toContain('<html lang="es">');
+
+		// /go/tarjeta?lang=en y ?lang= traversal en /go/cv
+		const cardEnRes = await fetch(`${baseUrl}/go/tarjeta?lang=en`);
+		expect(cardEnRes.status).toBe(200);
+		const cardEnHtml = await cardEnRes.text();
+		expect(cardEnHtml).toContain('<html lang="en">');
+		expect(cardEnHtml).toContain('/go/contacto?lang=en');
+		expect(cardEnHtml.toLowerCase()).not.toContain('<script');
+
+		const cvTraversalRes = await fetch(`${baseUrl}/go/cv?lang=../../.env`);
+		expect([200, 404]).toContain(cvTraversalRes.status);
 
 		const healthRes = await fetch(`${baseUrl}/health`);
 		expect(healthRes.status).toBe(200);
@@ -421,6 +460,47 @@ describe('E2E HTTP real sobre build standalone (dist/server/entry.mjs)', () => {
 		});
 		expect(redirectRes.status).toBe(301);
 		expect(redirectRes.headers.get('location')).toBe(`/proyectos/${TEST_SLUG_2}`);
+
+		const redirectEnRes = await fetch(`${baseUrl}/en/projects/${TEST_SLUG_1}`, {
+			redirect: 'manual',
+		});
+		expect(redirectEnRes.status).toBe(301);
+		expect(redirectEnRes.headers.get('location')).toBe(`/en/projects/${TEST_SLUG_2}`);
+
+		// CSRF y Origin malicioso en edición de traducción EN -> 403
+		const noCsrfEnRes = await fetch(`${baseUrl}/dashboard/projects/${createdProjectId}?lang=en`, {
+			method: 'POST',
+			headers: {
+				Cookie: cookie,
+				Origin: baseUrl,
+				'Content-Type': 'application/x-www-form-urlencoded',
+			},
+			body: new URLSearchParams({
+				action: 'save_translation',
+				tr_title: 'Hijacked EN',
+			}),
+			redirect: 'manual',
+		});
+		expect(noCsrfEnRes.status).toBe(403);
+
+		const evilOriginEnRes = await fetch(
+			`${baseUrl}/dashboard/projects/${createdProjectId}?lang=en`,
+			{
+				method: 'POST',
+				headers: {
+					Cookie: cookie,
+					Origin: 'https://evil.example',
+					'Content-Type': 'application/x-www-form-urlencoded',
+				},
+				body: new URLSearchParams({
+					csrf_token: csrfToken,
+					action: 'save_translation',
+					tr_title: 'Hijacked EN',
+				}),
+				redirect: 'manual',
+			},
+		);
+		expect(evilOriginEnRes.status).toBe(403);
 
 		// 7. Subida real de portada WebP y verificación /media/* + og:image
 		const coverForm = new FormData();

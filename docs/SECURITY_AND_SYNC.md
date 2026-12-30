@@ -67,7 +67,7 @@ Tras persistir una consulta válida, se dispara opcionalmente una alerta HTTP **
 	- Límite máximo: `5 MB`.
 	- Re-codificación obligatoria a **WebP** con `sharp` (eliminando metadatos EXIF).
 	- Almacenamiento en `storage/media/projects/` y limpieza de archivos huérfanos.
-- **CV en PDF (`/dashboard/settings` → `/go/cv`):** Validación de cabecera `%PDF-`, límite de tamaño acotado y cálculo de `cv_sha256` para `ETag` en `storage/documents/`.
+- **CV en PDF (`/dashboard/settings` → `/go/cv` y `/go/cv?lang=en`):** Validación de cabecera `%PDF-`, límite de tamaño acotado, aislamiento físico por idioma (`cv-es-<hash>.pdf` y `cv-en-<hash>.pdf`) y cálculo de `ETag` (`cv_sha256` / `cv_sha256_en`) + `Content-Language` en `storage/documents/`.
 - **Servicio seguro (`/media/[...path]`):** Normalización canónica (`path.resolve`) y verificación estricta de prefijo dentro de `STORAGE_DIR` para bloquear *path traversal* (`../`, `%2e%2e%2f`, rutas absolutas).
 
 ---

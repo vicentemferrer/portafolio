@@ -24,11 +24,14 @@ const pool = mysql.createPool({
 const SITE_SETTINGS = [
 	['contact_name', 'Vicente Ferrer'],
 	['contact_title', 'Ingeniero en Desarrollo de Software · Full-Stack'],
+	['contact_title_en', 'Software Engineer · Full-Stack Developer'],
 	['contact_phone', '+56 9 0000 0000'],
 	['contact_whatsapp', '56900000000'],
 	['contact_email', 'hola@vicenteferrer.example'],
 	['contact_location', 'Ancud, Chile · Remoto y presencial'],
+	['contact_location_en', 'Ancud, Chile · Remote & On-site'],
 	['cv_download_name', 'CV-Vicente-Ferrer.pdf'],
+	['cv_download_name_en', 'CV-Vicente-Ferrer-EN.pdf'],
 ];
 
 const SHORT_LINKS = [

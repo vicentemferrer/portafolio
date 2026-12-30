@@ -1,0 +1,22 @@
+---
+import { localizedPath } from '../../../i18n';
+import { resolveProjectBySlug } from '../../../server/repositories/projects.repo';
+import ProjectDetailView from '../../../views/ProjectDetailView.astro';
+
+const rawSlug = Astro.params.slug ?? '';
+const allowDraftPreview =
+	Boolean(Astro.locals.adminUser) && Astro.url.searchParams.get('preview') === '1';
+const resolution = await resolveProjectBySlug(rawSlug, { allowDraftPreview, locale: 'en' });
+
+if (resolution.kind === 'redirect') {
+	return Astro.redirect(
+		localizedPath('projectDetail', 'en', { slug: resolution.targetSlug }),
+		301,
+	);
+}
+if (resolution.kind === 'not_found') {
+	Astro.response.status = 404;
+}
+---
+
+<ProjectDetailView locale="en" resolution={resolution} />

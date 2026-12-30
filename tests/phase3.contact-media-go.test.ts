@@ -490,7 +490,7 @@ describe('Módulo /go/* (302, CV PDF, vCard .vcf y tarjeta digital)', () => {
 		expect(tarjeta.toLowerCase()).not.toContain('<script');
 		expect(tarjeta).toContain('MinimalCardLayout');
 		expect(tarjeta.match(/btn-card-lg/g)?.length).toBe(5);
-		expect(tarjeta).toContain('/go/contacto');
+		expect(tarjeta).toContain("localizedPath('vcard', locale)");
 
 		const phase3Files = [
 			'src/server/db.ts',

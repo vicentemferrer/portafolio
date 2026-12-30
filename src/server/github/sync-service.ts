@@ -6,19 +6,24 @@ import {
 } from '../media';
 import {
 	createSyncLog,
+	deleteRepositoryPortfolioDoc,
 	expireStaleSyncLogs,
 	finishSyncLog,
 	getExistingProjectSyncState,
 	getGithubRepositoryById,
 	getProjectMediaShas,
+	getRepositoryPortfolioDocSha,
 	markMissingReposInaccessible,
 	markReposArchived,
 	markRepositoryUnavailable,
 	syncProjectFromPortfolioDoc,
+	syncProjectMediaTranslationsFromPortfolioDoc,
+	syncProjectTranslationFromPortfolioDoc,
 	syncRepositoryLanguages,
 	updateProjectCoverFromSync,
 	upsertGithubInstallation,
 	upsertGithubRepository,
+	upsertRepositoryPortfolioDoc,
 	upsertSyncedProjectMedia,
 } from '../repositories/github.repo';
 import {
@@ -26,7 +31,12 @@ import {
 	type GitHubClientLike,
 	type GitHubRestRepoInfo,
 } from './client';
-import { parsePortfolioDoc, selectPortfolioDoc } from './portfolio-doc';
+import {
+	parsePortfolioDoc,
+	parsePortfolioTranslationDoc,
+	selectPortfolioDoc,
+	selectPortfolioTranslationDoc,
+} from './portfolio-doc';
 
 export const SYNC_LOCK_NAME = 'portfolio_github_sync';
 export const GLOBAL_IMAGE_DOWNLOAD_CAP = 5;
@@ -275,6 +285,10 @@ async function syncSingleRepository(params: {
 		params.graphqlData?.rootPortfolioDoc ?? null,
 		params.graphqlData?.githubPortfolioDoc ?? null,
 	);
+	const selectedEnDoc = selectPortfolioTranslationDoc(
+		params.graphqlData?.rootPortfolioEnDoc ?? null,
+		params.graphqlData?.githubPortfolioEnDoc ?? null,
+	);
 
 	const { id: repoDbId, previousDocSha } = await upsertGithubRepository(
 		params.installationDbId,
@@ -288,6 +302,35 @@ async function syncSingleRepository(params: {
 		params.poolOverride,
 	);
 
+	if (selectedDoc) {
+		await upsertRepositoryPortfolioDoc(
+			repoDbId,
+			'es',
+			selectedDoc.path,
+			selectedDoc.oid,
+			params.poolOverride,
+		);
+	} else {
+		await deleteRepositoryPortfolioDoc(repoDbId, 'es', params.poolOverride);
+	}
+
+	const previousEnDocSha = await getRepositoryPortfolioDocSha(
+		repoDbId,
+		'en',
+		params.poolOverride,
+	);
+	if (selectedEnDoc) {
+		await upsertRepositoryPortfolioDoc(
+			repoDbId,
+			'en',
+			selectedEnDoc.path,
+			selectedEnDoc.oid,
+			params.poolOverride,
+		);
+	} else {
+		await deleteRepositoryPortfolioDoc(repoDbId, 'en', params.poolOverride);
+	}
+
 	if (params.graphqlData) {
 		await syncRepositoryLanguages(
 			repoDbId,
@@ -297,6 +340,11 @@ async function syncSingleRepository(params: {
 	}
 
 	if (!selectedDoc) {
+		if (selectedEnDoc) {
+			errors.push(
+				`${params.restRepo.fullName}: existe ${selectedEnDoc.path} pero falta el documento maestro PORTFOLIO.md.`,
+			);
+		}
 		return { projectUpdated: false, imagesDownloaded: 0, errors };
 	}
 
@@ -320,103 +368,135 @@ async function syncSingleRepository(params: {
 		return { projectUpdated, imagesDownloaded, errors };
 	}
 
-	// Si el proyecto está en manual_override o no queda presupuesto global de imágenes, respetamos límites.
-	if (projectState.syncMode === 'manual_override') {
-		return { projectUpdated, imagesDownloaded, errors };
-	}
+	// Fase base (portada y galería): se omite si el proyecto base está en manual_override.
+	// NO hacemos return temprano para permitir que PORTFOLIO.en.md se sincronice independientemente.
+	if (projectState.syncMode !== 'manual_override') {
+		// 1) Portada incremental (respetando tope global en sync='all')
+		if (parsedDoc.coverPath && imagesDownloaded < params.remainingImageBudget) {
+			const skipCoverFetch = docUnchanged && Boolean(projectState.coverSourceBlobSha);
+			if (!skipCoverFetch) {
+				try {
+					const blob = await params.client.fetchRepoFileBlob(
+						params.githubInstallationId,
+						params.restRepo.owner,
+						params.restRepo.name,
+						params.restRepo.defaultBranch,
+						parsedDoc.coverPath,
+					);
+					if (blob && blob.oid !== projectState.coverSourceBlobSha) {
+						const saved = await saveProjectImageUpload(bufferToUploadFile(blob.buffer), {
+							storageRoot: params.storageRoot,
+							prefix: `${projectState.slug}-cover`,
+						});
+						const prevCover = projectState.coverImagePath;
+						await updateProjectCoverFromSync(
+							projectState.projectId,
+							saved.publicUrl,
+							parsedDoc.coverPath,
+							blob.oid,
+							params.poolOverride,
+						);
+						if (prevCover && prevCover.startsWith('/media/')) {
+							await deleteStorageFileIfExists('media', prevCover, params.storageRoot);
+						}
+						imagesDownloaded += 1;
+					}
+				} catch (error) {
+					const msg = error instanceof Error ? error.message : 'Error procesando portada';
+					errors.push(`${params.restRepo.fullName} (portada): ${msg}`);
+				}
+			}
+		}
 
-	// 1) Portada incremental (respetando tope global en sync='all')
-	if (parsedDoc.coverPath && imagesDownloaded < params.remainingImageBudget) {
-		const skipCoverFetch = docUnchanged && Boolean(projectState.coverSourceBlobSha);
-		if (!skipCoverFetch) {
-			try {
-				const blob = await params.client.fetchRepoFileBlob(
-					params.githubInstallationId,
-					params.restRepo.owner,
-					params.restRepo.name,
-					params.restRepo.defaultBranch,
-					parsedDoc.coverPath,
-				);
-				if (blob && blob.oid !== projectState.coverSourceBlobSha) {
+		// 2) Galería incremental por source_blob_sha
+		if (parsedDoc.gallery.length > 0 && imagesDownloaded < params.remainingImageBudget) {
+			const existingMedia = await getProjectMediaShas(projectState.projectId, params.poolOverride);
+
+			for (let idx = 0; idx < parsedDoc.gallery.length; idx += 1) {
+				if (imagesDownloaded >= params.remainingImageBudget) {
+					break;
+				}
+				const item = parsedDoc.gallery[idx];
+				const current = existingMedia.get(item.path);
+				if (docUnchanged && current?.sourceBlobSha) {
+					continue;
+				}
+
+				try {
+					const blob = await params.client.fetchRepoFileBlob(
+						params.githubInstallationId,
+						params.restRepo.owner,
+						params.restRepo.name,
+						params.restRepo.defaultBranch,
+						item.path,
+					);
+					if (!blob) {
+						continue;
+					}
+					if (current && current.sourceBlobSha === blob.oid) {
+						continue;
+					}
+
 					const saved = await saveProjectImageUpload(bufferToUploadFile(blob.buffer), {
 						storageRoot: params.storageRoot,
-						prefix: `${projectState.slug}-cover`,
+						prefix: `${projectState.slug}-gal`,
 					});
-					const prevCover = projectState.coverImagePath;
-					await updateProjectCoverFromSync(
+
+					await upsertSyncedProjectMedia(
 						projectState.projectId,
-						saved.publicUrl,
-						parsedDoc.coverPath,
-						blob.oid,
+						current?.id ?? null,
+						{
+							filePath: saved.publicUrl,
+							altText: item.alt,
+							caption: item.caption,
+							sourceRepoPath: item.path,
+							sourceBlobSha: blob.oid,
+							displayOrder: idx + 1,
+						},
 						params.poolOverride,
 					);
-					if (prevCover && prevCover.startsWith('/media/')) {
-						await deleteStorageFileIfExists('media', prevCover, params.storageRoot);
+
+					if (current?.filePath && current.filePath.startsWith('/media/')) {
+						await deleteStorageFileIfExists('media', current.filePath, params.storageRoot);
 					}
 					imagesDownloaded += 1;
+				} catch (error) {
+					const msg = error instanceof Error ? error.message : 'Error procesando captura';
+					errors.push(`${params.restRepo.fullName} (${item.path}): ${msg}`);
 				}
-			} catch (error) {
-				const msg = error instanceof Error ? error.message : 'Error procesando portada';
-				errors.push(`${params.restRepo.fullName} (portada): ${msg}`);
 			}
 		}
 	}
 
-	// 2) Galería incremental por source_blob_sha
-	if (parsedDoc.gallery.length > 0 && imagesDownloaded < params.remainingImageBudget) {
-		const existingMedia = await getProjectMediaShas(projectState.projectId, params.poolOverride);
-
-		for (let idx = 0; idx < parsedDoc.gallery.length; idx += 1) {
-			if (imagesDownloaded >= params.remainingImageBudget) {
-				break;
-			}
-			const item = parsedDoc.gallery[idx];
-			const current = existingMedia.get(item.path);
-			if (docUnchanged && current?.sourceBlobSha) {
-				continue;
-			}
-
+	// Fase de traducción EN: siempre después de las imágenes base, independiente de projects.sync_mode.
+	if (selectedEnDoc) {
+		const enDocUnchanged = previousEnDocSha === selectedEnDoc.oid;
+		if (!enDocUnchanged || params.scope === 'repository') {
 			try {
-				const blob = await params.client.fetchRepoFileBlob(
-					params.githubInstallationId,
-					params.restRepo.owner,
-					params.restRepo.name,
-					params.restRepo.defaultBranch,
-					item.path,
-				);
-				if (!blob) {
-					continue;
-				}
-				if (current && current.sourceBlobSha === blob.oid) {
-					continue;
-				}
-
-				const saved = await saveProjectImageUpload(bufferToUploadFile(blob.buffer), {
-					storageRoot: params.storageRoot,
-					prefix: `${projectState.slug}-gal`,
-				});
-
-				await upsertSyncedProjectMedia(
+				const parsedEn = parsePortfolioTranslationDoc(selectedEnDoc.text);
+				const trResult = await syncProjectTranslationFromPortfolioDoc(
 					projectState.projectId,
-					current?.id ?? null,
-					{
-						filePath: saved.publicUrl,
-						altText: item.alt,
-						caption: item.caption,
-						sourceRepoPath: item.path,
-						sourceBlobSha: blob.oid,
-						displayOrder: idx + 1,
-					},
+					'en',
+					parsedEn,
 					params.poolOverride,
 				);
-
-				if (current?.filePath && current.filePath.startsWith('/media/')) {
-					await deleteStorageFileIfExists('media', current.filePath, params.storageRoot);
+				if (trResult.updated) {
+					projectUpdated = true;
 				}
-				imagesDownloaded += 1;
+				if (trResult.syncMode !== 'manual_override' && parsedEn.gallery.length > 0) {
+					const mediaTrCount = await syncProjectMediaTranslationsFromPortfolioDoc(
+						projectState.projectId,
+						'en',
+						parsedEn.gallery,
+						params.poolOverride,
+					);
+					if (mediaTrCount > 0) {
+						projectUpdated = true;
+					}
+				}
 			} catch (error) {
-				const msg = error instanceof Error ? error.message : 'Error procesando captura';
-				errors.push(`${params.restRepo.fullName} (${item.path}): ${msg}`);
+				const msg = error instanceof Error ? error.message : 'Error procesando traducción EN';
+				errors.push(`${params.restRepo.fullName} (${selectedEnDoc.path}): ${msg}`);
 			}
 		}
 	}

@@ -1,5 +1,6 @@
 ---
 import { Send } from '@lucide/astro';
+import { DEFAULT_LOCALE, getDictionary, type Locale } from '../../i18n';
 import type { ContactFlashState } from '../../server/contact-flash';
 import { createSignedFormToken } from '../../server/security';
 import StatusMessages from '../ui/StatusMessages.astro';
@@ -7,9 +8,11 @@ import StatusMessages from '../ui/StatusMessages.astro';
 interface Props {
 	returnTo?: string;
 	flash?: ContactFlashState | null;
+	locale?: Locale;
 }
 
-const { returnTo = '/', flash = null } = Astro.props;
+const { returnTo = '/', flash = null, locale = DEFAULT_LOCALE } = Astro.props;
+const t = getDictionary(locale);
 
 const sent = Boolean(flash?.sent);
 const errorCode = flash?.errorCode ?? null;
@@ -18,40 +21,28 @@ const savedValues = flash?.values;
 const selectedChannel = savedValues?.contact_channel ?? 'whatsapp';
 const formToken = createSignedFormToken();
 
-const ERROR_MESSAGES: Record<string, string> = {
-	datos_invalidos: 'Revisa los campos marcados en rojo antes de volver a enviar.',
-	tiempo_invalido:
-		'Por seguridad, espera unos segundos antes de enviar o recarga la página e inténtalo de nuevo.',
-	limite_envios:
-		'Has realizado varios envíos recientes. Por favor espera unos minutos o contáctame por WhatsApp.',
-	error_servidor:
-		'Ocurrió un inconveniente temporal al guardar tu consulta. Inténtalo nuevamente en un momento.',
-};
-
 const errorText = errorCode
-	? (ERROR_MESSAGES[errorCode] ?? 'No se pudo enviar la consulta. Inténtalo nuevamente.')
+	? (t.contact.errorCodes[errorCode] ?? t.contact.errorFallback)
 	: null;
 ---
 
 <div class="card">
-	<h3>Contacto rápido</h3>
-	<p>Déjame tu mensaje y el canal por el que prefieres conversar.</p>
+	<h3>{t.contact.quickTitle}</h3>
+	<p>{t.contact.quickSubtitle}</p>
 
 	<StatusMessages
-		statusMessage={
-			sent
-				? 'Tu consulta fue recibida correctamente. Te responderé a la brevedad.'
-				: null
-		}
+		statusMessage={sent ? t.contact.quickSuccess : null}
 		errorMessage={errorText}
 	/>
 
 	<form class="form-stack" method="POST" action="/api/contacto">
 		<input type="hidden" name="return_to" value={returnTo} />
+		<input type="hidden" name="form_source" value="home" />
+		<input type="hidden" name="locale" value={locale} />
 		<input type="hidden" name="form_token" value={formToken} />
 
 		<div class="sr-only" aria-hidden="true">
-			<label for="quick-website-url">Si eres una persona, deja este campo vacío</label>
+			<label for="quick-website-url">{t.contact.honeypotLabel}</label>
 			<input
 				id="quick-website-url"
 				type="text"
@@ -62,7 +53,7 @@ const errorText = errorCode
 		</div>
 
 		<div class={fieldErrors.name ? 'form-field has-error' : 'form-field'}>
-			<label for="quick-name">Tu nombre</label>
+			<label for="quick-name">{t.contact.nameLabel}</label>
 			<input
 				id="quick-name"
 				class={fieldErrors.name ? 'input is-invalid' : 'input'}
@@ -72,25 +63,25 @@ const errorText = errorCode
 				minlength="2"
 				maxlength="120"
 				pattern=".*\S.*\S.*"
-				title="Ingresa tu nombre (al menos 2 caracteres)."
+				title={t.contact.nameHint}
 				autocomplete="name"
 				value={savedValues?.name ?? ''}
 				aria-invalid={fieldErrors.name ? 'true' : undefined}
 				aria-describedby="quick-name-error"
-				placeholder="Ej: Andrea Muñoz"
+				placeholder={t.contact.namePlaceholder}
 			/>
 			<p
 				id="quick-name-error"
 				class="field-error"
 				role={fieldErrors.name ? 'alert' : undefined}
 			>
-				{fieldErrors.name ?? 'Ingresa tu nombre completo (al menos 2 caracteres).'}
+				{fieldErrors.name ?? t.contact.nameHint}
 			</p>
 		</div>
 
 		<div class="contact-channel-grid">
 			<div class={fieldErrors.contact_channel ? 'form-field has-error' : 'form-field'}>
-				<label for="quick-channel">¿Cómo te contacto?</label>
+				<label for="quick-channel">{t.contact.channelLabel}</label>
 				<select
 					id="quick-channel"
 					class={fieldErrors.contact_channel ? 'select is-invalid' : 'select'}
@@ -100,13 +91,13 @@ const errorText = errorCode
 					aria-describedby="quick-channel-error"
 				>
 					<option value="whatsapp" selected={selectedChannel === 'whatsapp'}>
-						WhatsApp
+						{t.contact.channels.whatsapp}
 					</option>
 					<option value="phone" selected={selectedChannel === 'phone'}>
-						Teléfono
+						{t.contact.channels.phone}
 					</option>
 					<option value="email" selected={selectedChannel === 'email'}>
-						Correo electrónico
+						{t.contact.channels.email}
 					</option>
 				</select>
 				<p
@@ -114,12 +105,12 @@ const errorText = errorCode
 					class="field-error"
 					role={fieldErrors.contact_channel ? 'alert' : undefined}
 				>
-					{fieldErrors.contact_channel ?? 'Selecciona un canal de contacto válido.'}
+					{fieldErrors.contact_channel ?? t.contact.channelHint}
 				</p>
 			</div>
 
 			<div class={fieldErrors.contact_info ? 'form-field has-error' : 'form-field'}>
-				<label for="quick-info">Teléfono, WhatsApp o correo</label>
+				<label for="quick-info">{t.contact.contactInfoLabel}</label>
 				<input
 					id="quick-info"
 					class={fieldErrors.contact_info ? 'input is-invalid' : 'input'}
@@ -129,28 +120,27 @@ const errorText = errorCode
 					minlength="3"
 					maxlength="190"
 					pattern=".*\S.*\S.*\S.*"
-					title="Para WhatsApp o teléfono ingresa al menos 7 dígitos; para correo, un formato válido como nombre@correo.cl."
+					title={t.contact.contactInfoHint}
 					value={savedValues?.contact_info ?? ''}
 					aria-invalid={fieldErrors.contact_info ? 'true' : undefined}
 					aria-describedby="quick-info-error"
-					placeholder="Ej: +56 9 1234 5678 o nombre@correo.cl"
+					placeholder={t.contact.contactInfoPlaceholder}
 				/>
 				<p
 					id="quick-info-error"
 					class="field-error"
 					role={fieldErrors.contact_info ? 'alert' : undefined}
 				>
-					{fieldErrors.contact_info ??
-						'Ingresa un teléfono, WhatsApp o correo electrónico válido.'}
+					{fieldErrors.contact_info ?? t.contact.contactInfoHint}
 				</p>
 			</div>
 		</div>
 		<p class="form-hint">
-			WhatsApp o teléfono: al menos 7 dígitos. Correo: formato válido (ej: nombre@correo.cl).
+			{t.quote.channelFormatHint}
 		</p>
 
 		<div class={fieldErrors.message ? 'form-field has-error' : 'form-field'}>
-			<label for="quick-message">¿Qué necesitas resolver?</label>
+			<label for="quick-message">{t.contact.messageLabel}</label>
 			<textarea
 				id="quick-message"
 				class={fieldErrors.message ? 'textarea is-invalid' : 'textarea'}
@@ -161,20 +151,20 @@ const errorText = errorCode
 				maxlength="2500"
 				aria-invalid={fieldErrors.message ? 'true' : undefined}
 				aria-describedby="quick-message-error"
-				placeholder="Cuéntame brevemente tu proyecto o consulta..."
+				placeholder={t.contact.messagePlaceholder}
 			>{savedValues?.message ?? ''}</textarea>
 			<p
 				id="quick-message-error"
 				class="field-error"
 				role={fieldErrors.message ? 'alert' : undefined}
 			>
-				{fieldErrors.message ?? 'Cuéntame brevemente qué necesitas (mínimo 5 caracteres).'}
+				{fieldErrors.message ?? t.contact.messageHint}
 			</p>
 		</div>
 
 		<button class="btn btn-primary" type="submit">
 			<Send size={18} aria-hidden="true" />
-			<span>Enviar consulta</span>
+			<span>{t.contact.submitBtn}</span>
 		</button>
 	</form>
 </div>

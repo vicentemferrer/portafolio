@@ -8,5 +8,6 @@ declare namespace App {
 		} | null;
 		csrfToken?: string;
 		newInquiriesCount?: number;
+		locale?: import('./i18n/config').Locale;
 	}
 }
